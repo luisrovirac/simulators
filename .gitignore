@@ -3,3 +3,4 @@ modules/azure/.next/
 data/
 __pycache__/
 *.pyc
+netlify/dist/

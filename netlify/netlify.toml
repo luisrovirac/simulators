@@ -1,0 +1,14 @@
+# Configuración de Netlify. En Netlify, "Base directory" debe ser: netlify
+# Esta carpeta no tiene package.json, así que Netlify no instala dependencias ni detecta Next.js:
+# solo copia archivos estáticos y genera las reglas de proxy hacia el backend (ver build.sh).
+# Variable obligatoria en Netlify: BACKEND_URL (URL pública del túnel de Cloudflare hacia el servidor).
+
+[build]
+  command = "bash build.sh"
+  publish = "dist"
+
+# Las páginas cambian a menudo: que el navegador siempre revalide
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "no-cache"
