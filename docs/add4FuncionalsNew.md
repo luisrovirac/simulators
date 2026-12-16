@@ -113,4 +113,39 @@ He creado docs/comandosBasicos.md. Cada comando va en su propio bloque con la ex
   no los he ejecutado.
 
   ********
-      
+He creado la guía en docs/despliegue.md. Va paso a paso y empieza por las tecnologías y la base de datos.
+
+  Qué recoge:
+  - Tecnologías: el servidor es Node.js 20 o superior sin framework. El módulo Azure usa Next.js 15.5 con React 19. El
+    terminal está en Python 3 con PyYAML. El resto de páginas son HTML/JS sin framework. El login funciona con una
+    cookie firmada.
+  - Base de datos: solo hay una, SQLite, en un único fichero (data/simuladores.db, que se puede cambiar con SIM_DB).
+    Cada módulo tiene sus tablas con un prefijo (az_*, gcp_*, cmd_*, test_*). No hay que instalar ningún servidor de
+    base de datos: el MongoDB y el RabbitMQ que aparecen son simulados.
+
+  Cómo queda montado, y por qué:
+  El código pide los datos con rutas relativas (/api/...) y usa una cookie SameSite=Lax. Además, las páginas se
+  comunican entre sí con postMessage y comprueban que vengan del mismo dominio. Si el frontend llamara directamente al
+  backend en otro dominio, el login no funcionaría. Por eso, en la guía Netlify sirve las páginas y reenvía /api/*,
+  /azure/* y /gcpd/* a tu servidor. Así todo funciona sin cambiar código. El módulo Azure tiene que quedarse en el
+  backend porque es Next.js que genera las páginas en el servidor y lee la base de datos; Netlify solo lo reenvía.
+
+  Pasos de la guía:
+  - Parte A (servidor Linux): instalar Node 22, Python con PyYAML y sqlite3; ejecutar npm ci y npm run build; crear
+    /etc/simuladores.env con AUTH_SECRET; dejarlo como servicio de systemd; y publicarlo con HTTPS. Para esto último
+    hay dos opciones: Cloudflare Tunnel (recomendada, sin abrir puertos) o DuckDNS + Caddy abriendo puertos en el
+    router.
+  - Parte B (Netlify): el contenido completo del netlify.toml (cómo se genera la carpeta dist/ y las reglas que
+    reenvían al backend), cómo crear el sitio desde GitHub y qué comprobar al final.
+  - Parte C: copias de seguridad diarias de SQLite, cómo actualizar, cómo restablecer datos y una tabla de problemas
+    frecuentes.
+
+  Antes de seguirla:
+  - El netlify.toml solo está escrito dentro de la guía; no he creado el archivo. Tendrás que copiarlo y cambiar
+    https://api.TU-DOMINIO.com por la URL real de tu backend.
+  - No he probado el despliegue. En concreto, no he comprobado en Netlify la variable NETLIFY_NEXT_PLUGIN_SKIP, que
+    evita que Netlify intente desplegar Next.js por su cuenta. El límite de unos 26–30 s que Netlify pone a las
+    peticiones reenviadas también lo cito de memoria.
+  - Por ese límite, un comando largo del terminal podría cortarse si pasa por Netlify. La guía explica que en ese caso
+    puedes entrar directamente por la URL del backend.
+          

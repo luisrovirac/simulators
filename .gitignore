@@ -4,3 +4,8 @@ data/
 __pycache__/
 *.pyc
 netlify/dist/
+docs/despliegue.md
+docs/despliegueNetlify.md
+docs/despliegueSoloServer.md
+netlify.toml
+docs/add4FuncionalsNew.md
