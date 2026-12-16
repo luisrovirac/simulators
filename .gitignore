@@ -1,0 +1,5 @@
+node_modules/
+modules/azure/.next/
+data/
+__pycache__/
+*.pyc

@@ -1,0 +1,22 @@
+He revisado todo el proyecto de tu simulador de Azure, corregido varios problemas pendientes y completado las funcionalidades clave orientadas a practicar para una entrevista técnica de Azure (AZ-900 / AZ-104 / AZ-305).
+
+1. Problemas detectados y corregidos
+Permisos RBAC incompletos (Owner y User Access Administrator): En lib/api.js (AREA_PERMISSIONS) y Session.jsx (WRITE_AREAS) solo estaban mapeados Global Administrator, Contributor y Reader, por lo que Owner y User Access Administrator quedaban sin permisos. Se añadieron ambos roles y se permitió el ámbito resource en app/api/roles/route.js además de incluir la herencia de suscripción en app/api/resources/[id]/route.js.
+Cookie de sesión en producción local (npm run start): sessionCookieOptions forzaba secure: true siempre que NODE_ENV === "production", bloqueando el envío de la cookie sobre http://localhost o http://127.0.0.1 al ejecutar npm run start. Ahora detecta el protocolo real (https o x-forwarded-proto) en auth.js, login/route.js y logout/route.js.
+Sincronización de TagEditor y navegación SPA: Se sincronizó el estado interno de TagEditor cuando cambia value externamente y se sustituyeron los enlaces <a> por <Link> en Breadcrumbs y Shell.jsx.
+Detalles de recursos y Web Apps:
+Se añadieron acciones Start / Stop / Restart y un modal de vista previa HTTP simulada para Web Apps en resources/[id]/page.js y api/resources/[id]/route.js.
+Se añadió un panel específico por servicio (reglas de entrada NSG, IPs reservadas en VNet, endpoints de Storage/Key Vault/SQL), se corrigió la etiqueta "Memory" a t("res.memory"), la región dinámica en SSH/RDP y la sincronización automática del SKU al editar propiedades.
+Se eliminó una importación inválida de safeTags en api/resource-groups/[id]/route.js y se habilitó ayuda informativa en los enlaces de login/page.js.
+2. Nuevas capacidades para practicar entrevistas
+Centro de Práctica para Entrevista (/interview) en app/(portal)/interview/page.js, lib/interview.js, lib/interview-eval.js y app/api/interview/route.js:
+8 Laboratorios prácticos evaluados en vivo contra SQLite (rg-interview-prod + Storage GRS, VM Linux endurecida sin IP pública, VNet + NSG 443 + Key Vault Purge Protection, Entra ID + RBAC en rg-lab-sandbox, alertas Sev1, FinOps + Web App HTTPS, automatización con Cloud Shell CLI y ACR + Log Analytics).
+Simulador de entrevista técnica con banco bilingüe ES/EN por dominio (Compute, Networking, Storage, Identity & RBAC, Monitoring, Architecture & FinOps) y dificultad (Junior, Mid, Senior), modo contrarreloj (45s/pregunta), puntos clave para responder al entrevistador e historial guardado en las nuevas tablas lab_progress e interview_sessions de lib/db.js.
+Casos de arquitectura y troubleshooting (error 502 en Application Gateway, diseño Hub-and-Spoke, recuperación de Key Vault, picos de CPU y FinOps).
+Cloud Shell interactivo (az CLI) en components/CloudShell.jsx:
+Prompt dinámico del usuario autenticado, historial con ↑/↓, autocompletado con Tab, salida -o table / -o json y comandos reales conectados a la API (az account list|show, az group list|show|create|delete, az resource list|show|delete, az vm list|show|start|stop|restart|create, az storage account list|create, az webapp list|start|stop|restart, az network vnet|nsg list, az keyvault list, az monitor alert list, az consumption budget list, az role assignment list, az ad user list).
+Azure Copilot & Guía rápida de entrevista en components/CopilotDrawer.jsx y components/HelpSheetModal.jsx (conectados a los botones Copilot y Ayuda de Shell.jsx), con auditoría en vivo de tu entorno SQLite, comandos az contextuales y hojas de referencia (RBAC vs Entra ID, CIDR con las 5 IPs reservadas y comandos CLI).
+Verificación realizada
+Paridad de diccionarios ES/EN en lib/i18n.js: 791 claves en es y 791 claves en en (0 diferencias).
+Compilación de producción (npm run build): ejecutada tras el último cambio, completada con código de salida 0 y todas las rutas generadas correctamente (incluyendo /interview y /api/interview).
+Prueba de ejecución end-to-end levantando next start con una base SQLite temporal (AZURE_SIM_DB): comprobado POST /api/auth/login (200), GET /api/interview (200), verificación antes/después del laboratorio lab-governance-storage (completed: false → creación de RG + Storage GRS → completed: true, score: 100), guardado de simulacro (200), parada de Web App (status: "Stopped") y carga de /interview (200).

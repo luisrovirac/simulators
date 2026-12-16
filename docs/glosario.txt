@@ -1,0 +1,1879 @@
+GLOSARIO DE LA PLATAFORMA
+437 términos
+
+==============================================================================
+CLOUD: CONCEPTOS GENERALES (28)
+==============================================================================
+
+Cloud
+  Español: Nube
+  Modelo en el que la infraestructura (servidores, red, almacenamiento) y los servicios se alquilan a un proveedor y se usan bajo demanda a través de Internet, pagando por uso. Los principales proveedores son Microsoft Azure, Google Cloud y AWS.
+
+Servicio gestionado
+  Inglés: Managed service
+  Servicio en el que el proveedor opera la parte pesada (instalación, parches, alta disponibilidad, copias) y tú solo lo configuras y lo usas. AKS, GKE, Cloud SQL o Azure Cache for Redis son servicios gestionados.
+
+IaaS
+  Inglés: Infrastructure as a Service
+  Español: Infraestructura como servicio
+  Alquilas máquinas virtuales, discos y redes; tú gestionas el sistema operativo y todo lo que va encima. Ejemplos: Azure Virtual Machines, Compute Engine.
+
+PaaS
+  Inglés: Platform as a Service
+  Español: Plataforma como servicio
+  El proveedor gestiona el sistema operativo y el runtime; tú despliegas tu aplicación o tus datos. Ejemplos: App Service, Cloud Run, Cloud SQL.
+
+SaaS
+  Inglés: Software as a Service
+  Español: Software como servicio
+  Aplicación completa que se usa por suscripción desde el navegador, sin gestionar nada de infraestructura (por ejemplo Grafana Cloud o GitHub).
+
+Región
+  Inglés: Region
+  Zona geográfica donde el proveedor tiene centros de datos (westeurope en Azure, europe-west1 en Google Cloud). Se elige por latencia, coste y requisitos legales (datos en la UE).
+  Ejemplo: Los recursos de Tienda están en westeurope (Azure) y europe-west1 (GCP).
+
+Zona de disponibilidad
+  Inglés: Availability Zone (AZ)
+  Centro de datos independiente (energía, red y refrigeración propias) dentro de una región. Repartir nodos entre zonas permite sobrevivir a la caída de una de ellas.
+  Relacionados: Alta disponibilidad
+
+Tenant
+  Español: Inquilino
+  Instancia aislada de una organización dentro de un servicio compartido. En Azure es el directorio de Microsoft Entra ID de la empresa (tienda.onmicrosoft.com); en la plataforma cada usuario tiene su propio tenant simulado.
+
+Multi-tenant
+  Español: Multiinquilino
+  Arquitectura en la que una misma plataforma sirve a varios clientes u organizaciones manteniendo sus datos aislados.
+
+SKU
+  Inglés: Stock Keeping Unit
+  Español: Unidad de referencia de producto
+  En la nube, el nivel o tamaño concreto de un servicio que determina capacidades y precio (por ejemplo Standard_D4s_v5 para un nodo o Premium para un ACR).
+
+Escalado
+  Inglés: Scaling
+  Ajustar la capacidad de un sistema a la carga. Puede ser horizontal (más o menos instancias), vertical (más o menos CPU y memoria por instancia), manual o automático.
+  Relacionados: Escalado horizontal, Escalado vertical, Autoescalado
+
+Escalado horizontal
+  Inglés: Scale out / scale in
+  Aumentar o reducir el número de instancias (más réplicas de un pod, más nodos). Es la forma preferida en Kubernetes porque reparte carga y mejora la tolerancia a fallos.
+
+Escalado vertical
+  Inglés: Scale up / scale down
+  Dar más o menos recursos (CPU, memoria) a una misma instancia. Suele requerir reinicio y tiene un techo físico.
+
+Autoescalado
+  Inglés: Autoscaling
+  Ajuste automático de la capacidad según métricas (CPU, peticiones, longitud de cola). En Kubernetes lo hacen el HPA (pods) y el Cluster Autoscaler (nodos).
+  Relacionados: HPA, Cluster Autoscaler
+
+Alta disponibilidad
+  Inglés: High Availability (HA)
+  Diseño que evita que un único fallo deje el servicio caído: varias réplicas, varias zonas, conmutación por error automática y sin puntos únicos de fallo.
+
+SPOF
+  Inglés: Single Point Of Failure
+  Español: Punto único de fallo
+  Componente cuya caída tumba todo el sistema (una sola réplica de base de datos, un único nodo). Identificarlos y eliminarlos es parte del trabajo de SRE.
+
+DR
+  Inglés: Disaster Recovery
+  Español: Recuperación ante desastres
+  Plan y medios para recuperar el servicio tras una pérdida grave (región caída, borrado masivo): copias en otra región, réplicas, procedimientos probados. Se mide con RPO y RTO.
+
+RPO
+  Inglés: Recovery Point Objective
+  Español: Objetivo de punto de recuperación
+  Cantidad máxima de datos (medida en tiempo) que se acepta perder. Un RPO de 1 hora exige copias o réplicas con como mucho una hora de antigüedad.
+
+RTO
+  Inglés: Recovery Time Objective
+  Español: Objetivo de tiempo de recuperación
+  Tiempo máximo aceptable para volver a dar servicio después de un desastre.
+
+Entornos (dev, pre, prod)
+  Inglés: Development, Pre-production, Production
+  Español: Desarrollo, preproducción y producción
+  Copias de la plataforma con distinta criticidad. Dev es el trabajo diario; pre (o staging) es un espejo de producción para validar cambios; prod atiende a los usuarios reales y es el más protegido.
+  Ejemplo: aks-dev, aks-pre y aks-prod en el terminal y en Azure desplegado.
+
+Staging
+  Español: Preproducción
+  Otro nombre habitual del entorno de preproducción: lo más parecido posible a producción para probar despliegues antes de llevarlos a los usuarios.
+
+FinOps
+  Inglés: Financial Operations
+  Español: Operaciones financieras de la nube
+  Práctica de controlar y optimizar el gasto en la nube: presupuestos, etiquetas de coste, apagar lo que no se usa, ajustar tamaños y reservar capacidad.
+  Relacionados: Presupuesto
+
+Etiqueta
+  Inglés: Tag / Label
+  Par clave=valor que se pone a los recursos (entorno=prod, proyecto=tienda) para organizar, filtrar, aplicar directivas y repartir costes. En Azure se llaman tags y en Google Cloud labels.
+
+CLI
+  Inglés: Command Line Interface
+  Español: Interfaz de línea de comandos
+  Programa que se maneja escribiendo comandos en una terminal: az (Azure), gcloud (Google Cloud), kubectl (Kubernetes), git, etc.
+
+API
+  Inglés: Application Programming Interface
+  Español: Interfaz de programación de aplicaciones
+  Contrato que permite a un programa hablar con otro. En la nube, todo (portal, CLI, IaC) acaba llamando a la API REST del proveedor.
+
+REST
+  Inglés: Representational State Transfer
+  Español: Transferencia de estado representacional
+  Estilo de API sobre HTTP en el que se opera con recursos mediante verbos (GET, POST, PUT, PATCH, DELETE) y se intercambia normalmente JSON.
+
+JSON
+  Inglés: JavaScript Object Notation
+  Español: Notación de objetos de JavaScript
+  Formato de texto para datos estructurados ({"clave": "valor"}). Lo usan las API, las plantillas ARM, MongoDB y la salida -o json de az y gcloud.
+
+Cloud Shell
+  Terminal en el navegador que ofrecen Azure y Google Cloud, ya autenticada y con las CLI instaladas. En los simuladores se abre desde la barra superior de cada portal.
+
+==============================================================================
+KUBERNETES Y CONTENEDORES (103)
+==============================================================================
+
+Contenedor
+  Inglés: Container
+  Proceso aislado que lleva empaquetada la aplicación con sus dependencias. Comparte el kernel del sistema anfitrión (a diferencia de una máquina virtual), por eso arranca en segundos y ocupa poco.
+
+Imagen de contenedor
+  Inglés: Container image
+  Plantilla inmutable, formada por capas, a partir de la cual se crean contenedores. Se identifica por repositorio y etiqueta (registry.tienda.io/php-api:1.9.1) o por digest.
+  Relacionados: Registry, Digest
+
+Docker
+  Herramienta más conocida para construir imágenes (docker build), ejecutarlas (docker run) y subirlas a un registro (docker push).
+  Ejemplo: docker build -t registry.tienda.io/go-orders:2.3.2 .
+
+Dockerfile
+  Fichero con las instrucciones para construir una imagen: imagen base (FROM), copia de código (COPY), comandos de preparación (RUN) y proceso que arranca (CMD/ENTRYPOINT).
+
+Build multi-etapa
+  Inglés: Multi-stage build
+  Dockerfile con varias etapas FROM: una con el compilador para generar el binario (Go) o instalar dependencias (Composer) y otra final mínima que solo copia el resultado. Da imágenes más pequeñas y seguras.
+
+Imágenes base mínimas (scratch, alpine, distroless)
+  scratch es una imagen vacía (ideal para binarios Go estáticos), alpine es un Linux de pocos MB y distroless trae solo el runtime sin shell. Reducen tamaño y superficie de ataque.
+
+Registry
+  Español: Registro de imágenes
+  Almacén de imágenes de contenedor desde el que los nodos las descargan. Ejemplos: Azure Container Registry (ACR), Artifact Registry, Docker Hub.
+  Relacionados: ACR, Artifact Registry
+
+Digest
+  Español: Resumen criptográfico
+  Identificador sha256:… del contenido exacto de una imagen. A diferencia de una etiqueta (que se puede mover), el digest garantiza que siempre se despliega lo mismo.
+
+containerd
+  Runtime de contenedores que usan hoy AKS y GKE en los nodos. Kubernetes habla con él a través de la interfaz CRI.
+  Relacionados: CRI
+
+Container runtime
+  Español: Runtime de contenedores
+  Software del nodo que descarga las imágenes y crea, arranca y para los contenedores usando namespaces y cgroups del kernel. El kubelet le da órdenes a través de la CRI. Ejemplos: containerd, CRI-O.
+  Relacionados: containerd, CRI, kubelet
+
+CRI
+  Inglés: Container Runtime Interface
+  Español: Interfaz del runtime de contenedores
+  API estándar con la que el kubelet pide a un runtime (containerd, CRI-O) que cree y pare contenedores. crictl es la herramienta para inspeccionarlo en un nodo.
+
+Podman
+  Alternativa a Docker sin demonio central, compatible con la mayoría de sus comandos.
+
+Kubernetes
+  Inglés: K8s (K + 8 letras + s)
+  Plataforma de orquestación de contenedores: decide en qué nodo corre cada contenedor, los reinicia si fallan, los escala, les da red y almacenamiento y mantiene el estado deseado que declaras en manifiestos.
+
+Orquestación de contenedores
+  Inglés: Container orchestration
+  Automatización del despliegue, escalado, red, reinicio y actualización de muchos contenedores repartidos en varias máquinas.
+
+Clúster
+  Inglés: Cluster
+  Conjunto de máquinas (nodos) gestionadas juntas por Kubernetes, más el plano de control que las coordina.
+  Ejemplo: kubectl config get-contexts
+
+Plano de control
+  Inglés: Control plane
+  La «inteligencia» del clúster: API server, scheduler, controller-manager y etcd. Guarda el estado deseado y trabaja para que el real coincida. En AKS y GKE lo gestiona el proveedor.
+  Relacionados: API server, Scheduler, controller-manager, etcd
+
+API server
+  Español: Servidor de API (kube-apiserver)
+  Puerta de entrada al clúster. kubectl, los controladores y los nodos hablan con él; valida las peticiones, aplica RBAC y guarda los objetos en etcd.
+
+Scheduler
+  Español: Planificador (kube-scheduler)
+  Componente que elige en qué nodo se ejecuta cada pod nuevo según recursos libres (requests), afinidades, taints/tolerations y nodeSelector.
+
+controller-manager
+  Español: Gestor de controladores (kube-controller-manager)
+  Proceso que ejecuta los bucles de control: el de Deployments crea ReplicaSets, el de ReplicaSets crea pods, el de nodos detecta caídas, etc. Cada uno compara estado deseado y real y corrige.
+
+etcd
+  Base de datos clave-valor distribuida y consistente donde Kubernetes guarda todo el estado del clúster. Perderla sin copia es perder el clúster.
+
+Nodo
+  Inglés: Node
+  Máquina (normalmente virtual) del clúster donde se ejecutan los pods. Tiene el kubelet, kube-proxy y el runtime de contenedores.
+  Ejemplo: kubectl get nodes -o wide
+
+Nodos worker
+  Inglés: Worker nodes
+  Español: Nodos de trabajo
+  Los nodos que ejecutan las cargas de la aplicación, por oposición al plano de control. En AKS/GKE son los únicos que ves y pagas como máquinas.
+
+Grupo de nodos
+  Inglés: Node pool
+  Conjunto de nodos con el mismo tamaño y configuración dentro de un clúster. Se usan, por ejemplo, un pool de sistema y otro para aplicaciones, o uno con más memoria para bases de datos.
+  Ejemplo: az aks nodepool list -g rg-tienda-dev --cluster-name aks-dev -o table
+
+kubelet
+  Agente que corre en cada nodo: recibe los pods asignados, pide al runtime que arranque sus contenedores, ejecuta las sondas y informa del estado al API server.
+
+kube-proxy
+  Componente de cada nodo que programa las reglas de red (iptables/IPVS) para que la IP de un Service reparta el tráfico entre sus pods.
+
+Pod
+  Unidad mínima que despliega Kubernetes: uno o varios contenedores que comparten IP, red y volúmenes y se programan juntos en un nodo. Los pods son efímeros: se reemplazan, no se reparan.
+  Ejemplo: kubectl get pods -n backend
+
+Namespace
+  Español: Espacio de nombres
+  Partición lógica del clúster para separar equipos o componentes (backend, web, data, monitoring). Los nombres son únicos dentro de cada namespace y se le pueden aplicar cuotas, RBAC y políticas de red.
+  Ejemplo: kubectl get ns
+
+Deployment
+  Español: Despliegue
+  Objeto que mantiene un número de réplicas de un pod sin estado y gestiona sus actualizaciones (rolling update) y vueltas atrás (rollback) mediante ReplicaSets.
+  Ejemplo: kubectl -n backend get deploy php-api
+
+ReplicaSet
+  Garantiza que haya N pods idénticos funcionando. Normalmente no se crea a mano: lo gestiona el Deployment, que crea uno nuevo por cada versión.
+
+StatefulSet
+  Como un Deployment pero para aplicaciones con estado (MySQL, MongoDB, RabbitMQ): cada pod tiene nombre estable (mysql-0), su propio volumen persistente y orden de arranque y parada.
+  Ejemplo: kubectl -n data get sts
+
+DaemonSet
+  Ejecuta una copia de un pod en cada nodo (o en un subconjunto). Típico para agentes de logs, métricas o red.
+
+Job
+  Español: Trabajo
+  Ejecuta pods hasta que terminan con éxito (una migración de base de datos, un proceso por lotes).
+
+CronJob
+  Crea Jobs periódicamente según una expresión cron. En Tienda, mysql-backup hace un mysqldump cada noche a las 02:00.
+  Ejemplo: kubectl -n data get cronjob mysql-backup
+
+Service
+  Español: Servicio
+  Punto de acceso estable (IP virtual y nombre DNS) a un conjunto de pods elegidos por su selector, entre los que reparte el tráfico. Los pods cambian; el Service permanece.
+
+ClusterIP
+  Tipo de Service por defecto: una IP virtual solo accesible dentro del clúster, con un nombre DNS interno estable (mysql.data.svc.cluster.local) que balancea entre los endpoints del selector.
+
+NodePort
+  Tipo de Service que abre el mismo puerto (30000-32767) en todos los nodos para llegar al servicio desde fuera. Poco usado directamente en la nube.
+
+LoadBalancer
+  Tipo de Service que pide al proveedor un balanceador externo con IP pública. Es como se expone normalmente el Ingress Controller.
+
+Endpoints / EndpointSlice
+  Lista de IP:puerto de los pods listos que hay detrás de un Service. Si está vacía, el Service no tiene a quién mandar tráfico (selector mal escrito o pods no Ready).
+  Ejemplo: kubectl -n backend get endpoints php-api
+
+Ingress
+  Reglas para publicar servicios HTTP(S) hacia fuera por nombre de host y ruta (api.tienda.io → php-api). No hace nada por sí solo: necesita un Ingress Controller.
+
+Ingress Controller
+  Español: Controlador de Ingress
+  Proxy inverso (por ejemplo ingress-nginx) que lee los objetos Ingress y enruta el tráfico externo a los Services. Suele exponerse con un Service LoadBalancer.
+  Ejemplo: kubectl -n ingress-nginx get svc
+
+CoreDNS
+  Servidor DNS interno del clúster que resuelve los nombres de los Services (nombre.namespace.svc.cluster.local).
+
+ConfigMap
+  Objeto con configuración no secreta (clave-valor o ficheros) que se inyecta en los pods como variables de entorno o como ficheros montados.
+  Ejemplo: kubectl -n backend get cm php-api-config -o yaml
+
+Secret
+  Español: Secreto
+  Como un ConfigMap pero para datos sensibles (contraseñas, tokens). Va codificado en base64 (no cifrado por defecto), así que conviene cifrado en etcd, RBAC estricto o integrarlo con Key Vault / Secret Manager.
+
+Volumen
+  Inglés: Volume
+  Directorio montado en los contenedores de un pod. Puede ser efímero (emptyDir) o persistente (PVC).
+
+PV
+  Inglés: PersistentVolume
+  Español: Volumen persistente
+  Trozo de almacenamiento del clúster (un disco gestionado de Azure o de Google) que sobrevive a los pods.
+
+PVC
+  Inglés: PersistentVolumeClaim
+  Español: Solicitud de volumen persistente
+  Petición de almacenamiento que hace un pod («quiero 20 GiB ReadWriteOnce»). Kubernetes la satisface creando o asignando un PV.
+  Ejemplo: kubectl -n data get pvc
+
+StorageClass
+  Español: Clase de almacenamiento
+  Define el tipo de disco que se crea dinámicamente para los PVC: managed-csi en AKS o standard-rwo en GKE.
+
+CSI
+  Inglés: Container Storage Interface
+  Español: Interfaz de almacenamiento de contenedores
+  Estándar para que Kubernetes use el almacenamiento de cada proveedor (discos de Azure, Persistent Disk de Google) mediante drivers.
+
+CNI
+  Inglés: Container Network Interface
+  Español: Interfaz de red de contenedores
+  Estándar de los plugins de red que dan IP a los pods y los conectan (Azure CNI, Calico, Cilium, kubenet).
+
+NetworkPolicy
+  Español: Directiva de red
+  Reglas de cortafuegos entre pods («solo backend puede hablar con data en el puerto 3306»). Necesita un plugin de red que las aplique, como Calico.
+
+Calico
+  Plugin de red y de políticas de red muy usado en Kubernetes; en AKS se activa con network-policy calico.
+
+Labels y selectores
+  Inglés: Labels / selectors
+  Español: Etiquetas y selectores
+  Las labels (app=php-api) marcan objetos y los selectores los eligen. Así encuentran los Services a sus pods y los Deployments a sus ReplicaSets.
+  Ejemplo: kubectl get pods -l app=php-api -A
+
+Anotación
+  Inglés: Annotation
+  Metadato clave-valor que no sirve para seleccionar, sino para información extra o configurar herramientas (por ejemplo cert-manager.io/cluster-issuer).
+
+Manifiesto
+  Inglés: Manifest
+  Fichero YAML (o JSON) que declara el estado deseado de un objeto de Kubernetes: kind, metadata, spec. Se aplica con kubectl apply.
+  Relacionados: YAML
+
+Estado deseado
+  Inglés: Desired state
+  Lo que declaras en los manifiestos («3 réplicas de php-api:1.9.1»). Los controladores comparan continuamente con el estado real y lo corrigen (reconciliación).
+
+Reconciliación
+  Inglés: Reconciliation loop
+  Bucle de los controladores que observa, compara con el estado deseado y actúa. Es la base de la auto-reparación de Kubernetes y de GitOps.
+
+Réplicas
+  Inglés: Replicas
+  Número de copias idénticas de un pod. Más réplicas dan más capacidad y tolerancia a fallos.
+  Ejemplo: kubectl -n backend scale deploy php-api --replicas=4
+
+Requests y limits
+  Español: Peticiones y límites de recursos
+  requests es lo que el scheduler reserva para el contenedor (CPU, memoria) y limits el máximo que puede usar. Superar el límite de memoria provoca OOMKilled; superar el de CPU, throttling.
+  Relacionados: OOMKilled, Throttling
+
+QoS
+  Inglés: Quality of Service
+  Español: Calidad de servicio
+  Clase de un pod según sus requests/limits: Guaranteed, Burstable o BestEffort. Ante falta de memoria en el nodo, se desalojan primero los BestEffort.
+
+Throttling
+  Español: Estrangulamiento de CPU
+  Cuando un contenedor llega a su límite de CPU, el kernel lo frena. No lo mata, pero dispara la latencia.
+
+Sondas
+  Inglés: Probes (liveness, readiness, startup)
+  Comprobaciones que hace el kubelet. liveness: si falla, reinicia el contenedor. readiness: si falla, saca el pod del Service. startup: da tiempo a arrancar antes de aplicar las otras dos.
+
+Rolling update
+  Español: Actualización gradual
+  Estrategia por defecto de un Deployment: sustituye los pods poco a poco por los de la nueva versión, sin cortar el servicio. maxSurge y maxUnavailable controlan el ritmo.
+  Ejemplo: kubectl -n backend rollout status deploy/php-api
+
+Rollback
+  Español: Vuelta atrás
+  Volver a la versión anterior de un despliegue cuando la nueva falla.
+  Ejemplo: kubectl -n backend rollout undo deploy/php-api
+
+maxSurge / maxUnavailable
+  Parámetros del rolling update: cuántos pods de más se pueden crear y cuántos pueden faltar a la vez durante la actualización.
+
+HPA
+  Inglés: Horizontal Pod Autoscaler
+  Español: Escalador horizontal de pods
+  Ajusta automáticamente las réplicas de un Deployment según una métrica (CPU media, peticiones por segundo).
+  Ejemplo: kubectl -n backend get hpa
+
+VPA
+  Inglés: Vertical Pod Autoscaler
+  Español: Escalador vertical de pods
+  Recomienda o ajusta las requests y limits de los contenedores según su consumo real.
+
+Cluster Autoscaler
+  Español: Escalador automático del clúster
+  Añade nodos cuando hay pods Pending por falta de recursos y los quita cuando sobran. En AKS se activa por grupo de nodos (--enable-cluster-autoscaler).
+
+PDB
+  Inglés: PodDisruptionBudget
+  Español: Presupuesto de interrupción de pods
+  Indica cuántos pods de una aplicación pueden caer a la vez por operaciones voluntarias (drain, upgrade). Protege la disponibilidad durante el mantenimiento.
+
+Taints y tolerations
+  Español: Marcas y tolerancias
+  Un taint en un nodo repele a los pods que no tengan la toleration correspondiente. Sirve para reservar nodos (por ejemplo, para bases de datos) o sacarlos de servicio.
+
+Afinidad y nodeSelector
+  Inglés: Affinity / nodeSelector
+  Reglas para que un pod vaya (o no vaya) a ciertos nodos o junto a otros pods; por ejemplo, repartir réplicas entre zonas con antiafinidad.
+
+cordon / drain
+  cordon marca un nodo como no programable; drain además desaloja sus pods respetando los PDB. Es el paso previo a reiniciar o actualizar un nodo.
+  Ejemplo: kubectl drain <nodo> --ignore-daemonsets
+
+Evicted
+  Español: Desalojado
+  Estado de un pod expulsado de su nodo por presión de recursos (memoria, disco) o por un drain.
+
+Pending
+  Español: Pendiente
+  El pod existe pero ningún nodo lo puede ejecutar: faltan recursos, no cumple afinidades/taints o su PVC no se enlaza. kubectl describe pod muestra el motivo en Events.
+
+CrashLoopBackOff
+  El contenedor arranca y termina con error una y otra vez; Kubernetes lo sigue reiniciando, pero con esperas cada vez mayores (backoff exponencial hasta 5 minutos). Se diagnostica con kubectl logs --previous y kubectl describe pod.
+  Ejemplo: kubectl -n backend logs <pod> --previous
+
+Backoff
+  Español: Espera creciente entre reintentos
+  Estrategia de esperar cada vez más entre reintentos (10 s, 20 s, 40 s…) para no saturar al que está fallando. Kubernetes la aplica en CrashLoopBackOff e ImagePullBackOff; los clientes la usan en sus reintentos.
+  Relacionados: Jitter
+
+ImagePullBackOff / ErrImagePull
+  El nodo no consigue descargar la imagen: etiqueta inexistente, registro inaccesible o faltan credenciales (imagePullSecrets, AcrPull).
+
+OOMKilled
+  Inglés: Out Of Memory Killed
+  Español: Terminado por falta de memoria
+  El kernel mató el contenedor porque superó su límite de memoria. Aparece con exit code 137 en kubectl describe pod. Se arregla ajustando límites o corrigiendo la fuga de memoria.
+  Relacionados: Exit code 137
+
+Exit code 137
+  Español: Código de salida 137
+  128 + 9: el proceso murió por la señal SIGKILL. En Kubernetes casi siempre significa OOMKilled o que no paró a tiempo tras SIGTERM.
+
+Exit code 1
+  Español: Código de salida 1
+  Error genérico de la propia aplicación: excepción no capturada, configuración inválida o fallo al conectar con una dependencia al arrancar. La causa está en kubectl logs --previous.
+  Relacionados: Código de salida, CrashLoopBackOff
+
+Exit code 126 / 127
+  Español: Códigos de salida 126 y 127
+  126: el comando existe pero no se puede ejecutar (sin permiso de ejecución, binario para otra arquitectura). 127: comando no encontrado (CMD/ENTRYPOINT mal escrito o binario ausente en la imagen).
+  Relacionados: Código de salida, Dockerfile
+
+Exit code 139
+  Español: Código de salida 139
+  128 + 11: el proceso murió por SIGSEGV (violación de segmento), un acceso inválido a memoria. Suele deberse a un bug en código nativo o a una librería incompatible con la imagen base.
+  Relacionados: Código de salida
+
+Exit code 143
+  Español: Código de salida 143
+  128 + 15: el proceso terminó por SIGTERM. Es lo normal cuando Kubernetes para un pod (rolling update, drain, escalado hacia abajo); solo preocupa si ocurre sin que nadie lo haya pedido, por ejemplo por una liveness probe que falla.
+  Relacionados: Señales: SIGTERM y SIGKILL, Graceful shutdown
+
+CreateContainerConfigError
+  El kubelet no puede preparar el contenedor porque falta algo que referencia la especificación: un ConfigMap o Secret inexistente, o una clave que no está en ellos. kubectl describe pod indica cuál.
+  Relacionados: ConfigMap, Secret
+
+FailedScheduling
+  Evento del scheduler cuando no encuentra nodo para un pod (Insufficient cpu/memory, taints no tolerados, afinidades imposibles, PVC sin enlazar). El pod se queda en Pending.
+  Relacionados: Pending, Scheduler
+
+Events
+  Español: Eventos de Kubernetes
+  Mensajes del clúster sobre lo que ocurre a los objetos (programado, imagen descargada, sonda fallida, OOMKilled). Son la primera pista en un incidente.
+  Ejemplo: kubectl get events -A --sort-by=.lastTimestamp
+
+kubectl
+  CLI oficial de Kubernetes para consultar y modificar el clúster: get, describe, logs, apply, rollout, scale, exec, port-forward, top…
+  Ejemplo: kubectl get pods -A
+
+kubeconfig / contexto
+  Inglés: kubeconfig / context
+  Fichero ~/.kube/config con los clústeres, credenciales y contextos. Un contexto combina clúster, usuario y namespace; kubectl usa el actual.
+  Ejemplo: kubectl config use-context aks-pre
+
+kubectl apply
+  Crea o actualiza objetos a partir de manifiestos de forma declarativa. Con -k aplica un directorio de Kustomize.
+  Ejemplo: kubectl apply -k overlays/aks-dev
+
+kubectl describe
+  Muestra todos los detalles de un objeto y sus eventos recientes: el comando clave para saber por qué un pod no arranca.
+
+kubectl logs
+  Muestra la salida estándar de un contenedor. Con --previous, la del contenedor anterior (el que se cayó); con -f, en vivo.
+
+kubectl exec
+  Ejecuta un comando dentro de un contenedor en marcha (por ejemplo abrir una shell para depurar).
+  Ejemplo: kubectl -n data exec -it mysql-0 -- mysql -u root -p
+
+kubectl port-forward
+  Abre un túnel desde tu máquina a un pod o Service del clúster, para conectar sin exponerlo públicamente.
+  Ejemplo: kubectl -n monitoring port-forward svc/grafana 3000:80
+
+kubectl top
+  Muestra el consumo actual de CPU y memoria de nodos o pods (necesita metrics-server).
+
+RBAC de Kubernetes
+  Inglés: Role-Based Access Control
+  Español: Control de acceso basado en roles
+  Permisos dentro del clúster: Role/ClusterRole definen qué verbos se pueden usar sobre qué recursos y RoleBinding/ClusterRoleBinding los asignan a usuarios, grupos o ServiceAccounts.
+  Ejemplo: kubectl auth can-i delete pods -n backend
+
+ServiceAccount
+  Español: Cuenta de servicio de Kubernetes
+  Identidad con la que un pod llama al API server o, con Workload Identity, a los servicios de la nube.
+
+CRD
+  Inglés: Custom Resource Definition
+  Español: Definición de recurso personalizado
+  Extiende la API de Kubernetes con tipos nuevos (RabbitmqCluster, Certificate…), que luego gestiona un operador.
+
+Operador
+  Inglés: Operator
+  Controlador que automatiza el ciclo de vida de una aplicación compleja (aprovisionar, escalar, copias, failover) a partir de CRD. Ejemplos: RabbitMQ Cluster Operator, Percona Operator for MongoDB, KubeBlocks.
+
+Helm
+  Gestor de paquetes de Kubernetes. Un chart es un paquete de plantillas, values.yaml sus parámetros y un release cada instalación en el clúster.
+  Ejemplo: helm list -A
+
+k9s
+  Interfaz de terminal interactiva para navegar por el clúster (pods, logs, describe) con atajos de teclado.
+
+stern
+  Herramienta que sigue los logs de varios pods a la vez filtrando por nombre o label.
+  Ejemplo: stern -n backend php-api
+
+cert-manager
+  Operador que emite y renueva automáticamente certificados TLS (por ejemplo de Let's Encrypt) para los Ingress.
+
+metrics-server
+  Componente que recoge el consumo de CPU y memoria de nodos y pods; lo usan kubectl top y el HPA.
+
+Auto-reparación
+  Inglés: Self-healing
+  Capacidad de Kubernetes de reiniciar contenedores caídos, recrear pods de nodos muertos y sacar del tráfico los que no están listos, sin intervención manual.
+
+==============================================================================
+CONFIGURACIÓN, IAC Y GITOPS (17)
+==============================================================================
+
+YAML
+  Inglés: YAML Ain't Markup Language
+  Español: YAML no es un lenguaje de marcado
+  Formato de texto legible basado en sangría que usan los manifiestos de Kubernetes, Kustomize, los workflows de CI y docker compose. Un espacio mal puesto rompe el fichero.
+
+Kustomize
+  Herramienta nativa de Kubernetes (integrada en kubectl apply -k) para personalizar manifiestos por entorno sin plantillas: una base común y overlays con parches.
+  Ejemplo: kustomize build overlays/aks-prod | less
+
+Base (Kustomize)
+  Directorio con los manifiestos comunes y reutilizables (Deployment, Service…) que todos los entornos comparten.
+
+Overlay (Kustomize)
+  Español: Capa
+  Directorio por entorno que referencia la base y añade solo las diferencias mediante parches: réplicas, imagen, recursos, variables. Evita duplicar manifiestos y el drift entre entornos.
+  Ejemplo: platform-k8s/overlays/aks-dev, aks-pre, aks-prod
+
+kustomization.yaml
+  Fichero que describe una base u overlay: resources, patches, images (cambiar etiqueta), configMapGenerator, namespace, commonLabels…
+  Ejemplo: kustomize edit set image registry.tienda.io/php-api=registry.tienda.io/php-api:1.9.1
+
+Parche
+  Inglés: Patch
+  Modificación parcial que se aplica sobre la base (strategic merge o JSON 6902): cambiar réplicas, límites de memoria o añadir una variable.
+
+Drift
+  Español: Deriva de configuración
+  Diferencia entre lo que está declarado (en git o en la IaC) y lo que hay realmente desplegado, normalmente por cambios manuales. Provoca sorpresas en el siguiente despliegue y entornos que dejan de parecerse.
+
+IaC
+  Inglés: Infrastructure as Code
+  Español: Infraestructura como código
+  Definir la infraestructura en ficheros versionados (Terraform, Bicep, plantillas ARM) y crearla de forma repetible y revisable, en lugar de con clics en el portal.
+
+Terraform
+  Herramienta de IaC multi-nube de HashiCorp. Con plan se ve qué cambiará y con apply se aplica; guarda lo creado en un fichero de estado.
+
+Bicep
+  Lenguaje de IaC de Azure, más legible que JSON, que se compila a plantillas ARM.
+
+Declarativo e imperativo
+  Inglés: Declarative / imperative
+  Declarativo: describes el estado final y la herramienta decide los pasos (kubectl apply, Terraform). Imperativo: das las órdenes paso a paso (kubectl scale, az aks scale).
+
+Idempotencia
+  Inglés: Idempotency
+  Una operación es idempotente si ejecutarla varias veces deja el mismo resultado que una sola (kubectl apply, PUT). Es clave en IaC y para que los reintentos sean seguros.
+
+GitOps
+  Práctica en la que el repositorio git es la fuente de verdad del clúster: un agente (Argo CD, Flux) aplica y reconcilia continuamente lo que hay en git, y los cambios se hacen por pull request.
+
+Argo CD / Flux
+  Herramientas de GitOps que sincronizan un clúster con un repositorio git y avisan o corrigen el drift.
+
+Plantillas
+  Inglés: Templates
+  Ficheros con variables y lógica que se rellenan para generar manifiestos (Helm). Kustomize evita las plantillas usando bases y parches.
+
+Variables de entorno
+  Inglés: Environment variables
+  Valores de configuración que recibe un proceso al arrancar (DB_HOST, APP_ENV). En Kubernetes vienen de env, ConfigMaps o Secrets.
+
+Twelve-Factor App
+  Español: Aplicación de doce factores
+  Guía de buenas prácticas para aplicaciones en la nube: configuración en variables de entorno, procesos sin estado, logs a stdout, paridad entre entornos, etc.
+
+==============================================================================
+MICROSOFT AZURE (46)
+==============================================================================
+
+Azure
+  Español: Microsoft Azure
+  Nube pública de Microsoft. La oferta la menciona como opción preferida («idealmente Azure»).
+
+AKS
+  Inglés: Azure Kubernetes Service
+  Español: Servicio de Kubernetes de Azure
+  Servicio gestionado de Kubernetes que ofrece Microsoft Azure. Azure se encarga del plano de control (la «inteligencia» que orquesta los contenedores) y tú solo gestionas los nodos donde se ejecutan las aplicaciones: tamaño, número, versión y grupos de nodos.
+  Ejemplo: az aks list -o table · az aks get-credentials -g rg-tienda-pre -n aks-pre
+
+Microsoft Entra ID
+  Inglés: antes Azure Active Directory (Azure AD)
+  Español: Servicio de identidad de Microsoft
+  Directorio de identidades de Azure: usuarios, grupos, aplicaciones e inicio de sesión. Integrado con AKS permite usar las cuentas de la empresa en kubectl.
+
+Suscripción
+  Inglés: Subscription
+  Contenedor de facturación y de permisos de Azure dentro de un tenant. Todos los recursos pertenecen a una suscripción (en Tienda, tienda-sub-001).
+  Ejemplo: az account list -o table
+
+Grupo de recursos
+  Inglés: Resource Group (RG)
+  Carpeta lógica que agrupa recursos con el mismo ciclo de vida. Se le asignan permisos, bloqueos y etiquetas; borrarlo borra todo lo que contiene.
+  Ejemplo: rg-tienda-shared, rg-tienda-dev, rg-tienda-pre, rg-tienda-prod
+
+Grupo de recursos de nodos (MC_)
+  Inglés: Node resource group
+  Grupo que AKS crea automáticamente (MC_<rg>_<clúster>_<región>) con las máquinas, discos y balanceadores del clúster. No se toca a mano.
+
+ARM
+  Inglés: Azure Resource Manager
+  Español: Administrador de recursos de Azure
+  Capa de gestión de Azure por la que pasan todas las operaciones (portal, CLI, IaC). Las plantillas ARM son JSON declarativos para desplegar recursos.
+
+What-If
+  Español: Simulación de cambios
+  Operación de ARM que muestra qué se crearía, modificaría o borraría con una plantilla antes de aplicarla, como el plan de Terraform.
+
+Modo Incremental / Completo
+  Inglés: Incremental / Complete mode
+  Modos de despliegue ARM: incremental solo añade o cambia lo de la plantilla; completo además borra lo que no esté en ella.
+
+RBAC de Azure
+  Inglés: Azure Role-Based Access Control
+  Español: Control de acceso basado en roles de Azure
+  Asignación de roles (Owner, Contributor, Reader, AcrPull, Key Vault Secrets User…) a usuarios o identidades sobre un ámbito: suscripción, grupo de recursos o recurso.
+
+Owner / Contributor / Reader
+  Español: Propietario / Colaborador / Lector
+  Roles básicos de Azure: Owner lo puede todo incluido dar permisos; Contributor gestiona recursos pero no permisos; Reader solo ve.
+
+Identidad administrada
+  Inglés: Managed Identity
+  Identidad de Entra ID que Azure crea y rota por ti para que un recurso (un AKS, una función) acceda a otros sin guardar contraseñas. Puede ser asignada por el sistema o por el usuario.
+  Ejemplo: id-tienda-aks-prod con AcrPull y Key Vault Secrets User
+
+Service Principal
+  Español: Entidad de servicio
+  Identidad de una aplicación en Entra ID, usada por ejemplo por un pipeline para desplegar. Hoy se prefiere con credenciales federadas (OIDC) en lugar de secretos.
+
+ACR
+  Inglés: Azure Container Registry
+  Español: Registro de contenedores de Azure
+  Registro privado de imágenes de Azure. AKS descarga de él con el rol AcrPull; el pipeline sube imágenes con AcrPush.
+  Ejemplo: az acr repository list -n tiendaregistry
+
+Key Vault
+  Español: Almacén de claves de Azure
+  Servicio para guardar secretos, claves y certificados con control de acceso y auditoría. En AKS se integra con el CSI Secrets Store para montar secretos en los pods.
+  Ejemplo: kv-tienda-dev / kv-tienda-pre / kv-tienda-prod
+
+Purga y eliminación temporal
+  Inglés: Soft delete / purge protection
+  Protecciones de Key Vault: lo borrado se puede recuperar durante un periodo (soft delete) y, con purge protection, nadie puede eliminarlo definitivamente antes de tiempo.
+
+VNet
+  Inglés: Virtual Network
+  Español: Red virtual
+  Red privada aislada en Azure con su espacio de direcciones (10.20.0.0/16) dividido en subredes. Equivale a la VPC de Google Cloud.
+
+NSG
+  Inglés: Network Security Group
+  Español: Grupo de seguridad de red
+  Cortafuegos de Azure con reglas de entrada y salida por prioridad (origen, destino, puerto, protocolo, permitir/denegar) que se asocia a subredes o interfaces.
+  Ejemplo: nsg-tienda-prod
+
+Application Gateway
+  Español: Puerta de enlace de aplicaciones
+  Balanceador HTTP(S) de capa 7 de Azure con terminación TLS, enrutado por host o ruta y WAF opcional (SKU WAF_v2).
+  Ejemplo: agw-tienda-prod delante del ingress de aks-prod
+
+Azure Front Door
+  Punto de entrada global de Azure (CDN + balanceo + WAF) para aplicaciones web distribuidas.
+
+Azure Bastion
+  Servicio para conectarse por SSH/RDP a máquinas sin IP pública, desde el portal.
+
+Private Endpoint / Private Link
+  Español: Punto de conexión privado
+  Da a un servicio PaaS (Key Vault, base de datos, ACR) una IP privada dentro de tu VNet para que el tráfico no salga a Internet.
+
+IP pública
+  Inglés: Public IP address
+  Dirección accesible desde Internet asignada a un balanceador, gateway o máquina. Estática (fija) o dinámica.
+
+Zona DNS
+  Inglés: DNS zone
+  Recurso que aloja los registros DNS de un dominio (tienda.io): A, CNAME, MX, TXT…
+
+Log Analytics
+  Área de trabajo de Azure Monitor donde se centralizan logs y métricas (de AKS con Container Insights, de los recursos, de auditoría) para consultarlos con KQL.
+  Ejemplo: log-tienda
+
+KQL
+  Inglés: Kusto Query Language
+  Español: Lenguaje de consultas Kusto
+  Lenguaje para consultar Log Analytics, Application Insights y Resource Graph mediante tuberías: Tabla | where … | summarize … | order by …
+  Ejemplo: Resources | where type =~ "microsoft.containerservice/managedclusters"
+
+Azure Monitor
+  Plataforma de observabilidad de Azure: métricas, logs (Log Analytics), alertas, Application Insights y Container Insights.
+
+Application Insights
+  APM de Azure: mide peticiones, latencia, errores, dependencias y trazas de las aplicaciones instrumentadas.
+  Ejemplo: appi-tienda-prod
+
+Container Insights
+  Recolección de métricas y logs de AKS (nodos, pods, contenedores) hacia Log Analytics.
+
+Azure Managed Grafana
+  Grafana gestionado por Azure, integrado con Azure Monitor y con Managed Prometheus.
+
+Azure Policy
+  Español: Directivas de Azure
+  Reglas de gobernanza que auditan o impiden configuraciones (solo regiones de la UE, etiqueta entorno obligatoria, sin SSH desde Internet). Efectos: Audit, Deny, Modify…
+
+Bloqueo de recursos
+  Inglés: Resource lock
+  Protección que impide borrar (CanNotDelete) o modificar (ReadOnly) un recurso o grupo, incluso a un Owner. En Tienda protege rg-tienda-prod.
+
+Presupuesto
+  Inglés: Budget
+  Límite de gasto mensual con avisos al llegar a ciertos porcentajes (Cost Management). Existe igual en Google Cloud.
+
+Azure Advisor
+  Recomendaciones automáticas de coste, seguridad, fiabilidad y rendimiento sobre tus recursos.
+
+Microsoft Defender for Cloud
+  Postura de seguridad y protección de cargas (incluidos contenedores y AKS) de Azure.
+
+Activity Log
+  Español: Registro de actividad
+  Historial de operaciones de control sobre los recursos: quién creó, cambió o borró qué y cuándo, con su resultado.
+
+Resource Graph
+  Servicio para consultar con KQL el inventario de todos los recursos de todas las suscripciones.
+
+Azure CLI (az)
+  CLI de Azure. az login, az account set, az aks …, az acr …, az group …
+  Ejemplo: az aks scale -g rg-tienda-dev -n aks-dev --node-count 3
+
+Azure Database for MySQL / PostgreSQL
+  Bases de datos relacionales gestionadas de Azure (Flexible Server): copias automáticas, alta disponibilidad entre zonas y réplicas de lectura.
+
+Azure Cache for Redis
+  Redis gestionado por Azure.
+
+Cosmos DB
+  Base de datos NoSQL distribuida de Azure; su API para MongoDB permite usar los drivers de MongoDB.
+
+Service Bus
+  Mensajería empresarial gestionada de Azure (colas y temas con suscripciones). Alternativa gestionada a RabbitMQ.
+
+Storage Account
+  Español: Cuenta de almacenamiento
+  Almacenamiento de Azure para blobs (objetos), ficheros, colas y tablas. Se usa para copias de seguridad, estáticos o logs. Redundancia LRS, ZRS, GRS…
+  Ejemplo: sttiendabackups (dumps de MySQL y MongoDB, Velero)
+
+LRS / ZRS / GRS
+  Inglés: Locally / Zone / Geo-Redundant Storage
+  Español: Almacenamiento con redundancia local / de zona / geográfica
+  Niveles de redundancia del almacenamiento de Azure: 3 copias en un centro de datos, repartidas entre zonas o además replicadas a otra región.
+
+VMSS
+  Inglés: Virtual Machine Scale Set
+  Español: Conjunto de escalado de máquinas virtuales
+  Grupo de máquinas idénticas que escalan juntas. Cada grupo de nodos de AKS es por debajo un VMSS.
+
+Azure DevOps
+  Suite de Microsoft con repositorios, pipelines (YAML), tableros y artefactos. Alternativa a GitHub Actions para CI/CD.
+
+==============================================================================
+GOOGLE CLOUD (32)
+==============================================================================
+
+Google Cloud
+  Inglés: Google Cloud Platform (GCP)
+  Español: Plataforma en la nube de Google
+  Nube pública de Google. Todo se organiza en proyectos y cada producto requiere habilitar su API.
+
+GKE
+  Inglés: Google Kubernetes Engine
+  Español: Motor de Kubernetes de Google
+  Servicio gestionado de Kubernetes de Google Cloud. Google gestiona el plano de control y, según el modo, también los nodos (Autopilot) o tú eliges los grupos de nodos (Standard).
+  Ejemplo: gcloud container clusters list --project tienda-prod
+
+Autopilot / Standard (GKE)
+  Modos de GKE: en Autopilot Google gestiona los nodos y pagas por pod; en Standard gestionas los node pools y pagas por nodo.
+
+Canal de versiones
+  Inglés: Release channel
+  En GKE, ritmo con el que se actualiza la versión de Kubernetes automáticamente: rapid, regular o stable.
+
+Proyecto
+  Inglés: Project
+  Unidad básica de Google Cloud: agrupa recursos, APIs habilitadas, permisos y facturación. Se identifica por un ID único (tienda-prod).
+  Ejemplo: gcloud config set project tienda-pre
+
+gcloud
+  CLI de Google Cloud (gcloud auth login, gcloud config set project, gcloud container clusters get-credentials…). gsutil gestiona Cloud Storage y bq BigQuery.
+  Ejemplo: gcloud container clusters get-credentials gke-pre --region europe-west1 --project tienda-pre
+
+Habilitar API
+  Inglés: Enable API
+  En Google Cloud cada producto (container.googleapis.com, sqladmin.googleapis.com…) debe habilitarse en el proyecto antes de usarlo.
+
+VPC
+  Inglés: Virtual Private Cloud
+  Español: Nube privada virtual
+  Red privada de Google Cloud. Es global y sus subredes son regionales. Puede ser auto (una subred por región) o custom.
+  Ejemplo: vpc-tienda-prod
+
+Reglas de firewall de VPC
+  Inglés: VPC firewall rules
+  Reglas de entrada/salida de la VPC por prioridad, rangos de origen, etiquetas o cuentas de servicio y protocolos/puertos.
+
+IAP
+  Inglés: Identity-Aware Proxy
+  Español: Proxy con reconocimiento de identidad
+  Acceso a aplicaciones y por SSH a máquinas sin exponerlas a Internet, autorizando por identidad. Sus IP de origen son 35.235.240.0/20.
+
+Cloud NAT
+  Salida a Internet para recursos sin IP pública (nodos de un clúster privado).
+
+Cloud Armor
+  WAF y protección DDoS de Google Cloud delante de los balanceadores.
+
+Cloud Load Balancing
+  Inglés: Google Cloud Load Balancer (GCLB)
+  Balanceadores de Google Cloud (globales o regionales, HTTP(S) o TCP/UDP), a menudo abreviados GCLB. Un Ingress de GKE crea uno automáticamente: es el Ingress Controller por defecto de GKE.
+
+GCLB
+  Inglés: Google Cloud Load Balancer
+  Español: Balanceador de carga de Google Cloud
+  Abreviatura habitual del balanceador HTTP(S) de Google Cloud (Cloud Load Balancing). En GKE, el Ingress por defecto (clase gce) aprovisiona un GCLB externo con IP global.
+  Relacionados: Cloud Load Balancing, Ingress Controller
+
+IAM
+  Inglés: Identity and Access Management
+  Español: Gestión de identidades y accesos
+  Sistema de permisos: se asignan roles (roles/container.developer, roles/viewer…) a principales (usuarios, grupos, cuentas de servicio) sobre un proyecto o recurso. El término también se usa en general para cualquier sistema de permisos.
+
+Cuenta de servicio
+  Inglés: Service account
+  Identidad para aplicaciones y máquinas en Google Cloud (nombre@proyecto.iam.gserviceaccount.com). Evita usar cuentas personales en los procesos automáticos.
+
+Workload Identity
+  Español: Identidad de cargas de trabajo
+  Vincula una ServiceAccount de Kubernetes con una cuenta de servicio de Google para que los pods accedan a servicios sin claves JSON. AKS tiene un equivalente (Microsoft Entra Workload ID).
+
+WIF
+  Inglés: Workload Identity Federation
+  Español: Federación de identidades de cargas de trabajo
+  Permite que sistemas externos (GitHub Actions vía OIDC) obtengan credenciales temporales de Google Cloud sin claves de larga duración.
+
+Artifact Registry
+  Registro de Google Cloud para imágenes de contenedor y paquetes (npm, Maven, Python). Equivalente al ACR de Azure.
+  Ejemplo: europe-west1-docker.pkg.dev/tienda-prod/tienda/go-orders
+
+Cloud Build
+  Servicio de CI/CD de Google Cloud: ejecuta los pasos de cloudbuild.yaml (build, test, push, deploy) disparados por triggers de git.
+
+Secret Manager
+  Almacén de secretos de Google Cloud con versiones, rotación y permisos IAM. Equivalente a Key Vault.
+
+KMS / CMEK
+  Inglés: Key Management Service / Customer-Managed Encryption Keys
+  Español: Servicio de gestión de claves / claves de cifrado gestionadas por el cliente
+  KMS guarda claves criptográficas; con CMEK cifras los datos de un servicio con tu propia clave en lugar de la del proveedor.
+
+Cloud SQL
+  MySQL, PostgreSQL o SQL Server gestionados por Google Cloud, con copias, PITR, alta disponibilidad regional y réplicas.
+
+Memorystore
+  Redis (y Valkey/Memcached) gestionado por Google Cloud.
+
+Pub/Sub
+  Inglés: Publish/Subscribe
+  Español: Publicación/suscripción
+  Mensajería asíncrona gestionada de Google Cloud: los publicadores envían a un tema y cada suscripción recibe una copia. Sustituto gestionado de muchos usos de RabbitMQ.
+
+Firestore
+  Base de datos NoSQL de documentos gestionada por Google; alternativa a MongoDB en Google Cloud (también existe MongoDB Atlas en el marketplace).
+
+BigQuery
+  Almacén de datos analítico sin servidor de Google Cloud, consultado con SQL.
+
+Cloud Run
+  Ejecuta contenedores sin gestionar servidores ni clúster, escalando a cero cuando no hay peticiones.
+
+Cloud Storage
+  Almacenamiento de objetos de Google Cloud organizado en buckets (equivale a Blob Storage de Azure).
+  Ejemplo: tienda-prod-backups
+
+Cloud Monitoring / Cloud Logging
+  Métricas, paneles, alertas, comprobaciones de disponibilidad y SLO (Monitoring) y logs centralizados con explorador y sinks (Logging) de Google Cloud.
+
+Managed Service for Prometheus
+  Prometheus gestionado por Google Cloud, consultable con PromQL desde Grafana.
+
+Uptime check
+  Español: Comprobación de disponibilidad
+  Sondeo periódico de una URL o puerto desde varias regiones para detectar caídas vistas desde fuera.
+
+==============================================================================
+CI/CD Y CONTROL DE VERSIONES (27)
+==============================================================================
+
+CI/CD
+  Inglés: Continuous Integration / Continuous Delivery (or Deployment)
+  Español: Integración continua / Entrega (o despliegue) continuo
+  Prácticas y herramientas que automatizan el ciclo del software: integrar y probar cada cambio (CI) y empaquetarlo y llevarlo a los entornos de forma fiable (CD).
+
+CI
+  Inglés: Continuous Integration
+  Español: Integración continua
+  Cada cambio que se sube se compila y se prueba automáticamente (lint, análisis estático, tests) para detectar errores pronto.
+
+Entrega continua
+  Inglés: Continuous Delivery
+  Cada cambio validado queda empaquetado y listo para desplegar en producción, normalmente con una aprobación manual.
+
+Despliegue continuo
+  Inglés: Continuous Deployment
+  Cada cambio validado se despliega automáticamente en producción, sin intervención humana.
+
+Pipeline
+  Español: Canalización
+  Secuencia automatizada de pasos (instalar dependencias, lint, tests, construir imagen, subirla, desplegar) que se ejecuta con cada cambio.
+
+Stage / Job / Step
+  Español: Etapa / Trabajo / Paso
+  Niveles de un pipeline: las etapas agrupan trabajos, que se ejecutan en un runner y están formados por pasos (comandos o acciones).
+
+Runner / agente
+  Inglés: Runner / agent
+  Máquina que ejecuta los trabajos del pipeline (alojada por el proveedor o propia).
+
+Artefacto
+  Inglés: Artifact
+  Resultado de un build que se guarda para usarlo después: una imagen, un binario de Go, un paquete o un informe de tests.
+
+GitHub Actions
+  CI/CD integrado en GitHub. Los workflows son ficheros YAML en .github/workflows que se disparan con eventos (push, pull_request, tag).
+  Ejemplo: .github/workflows/ci.yml en los repos del terminal
+
+Workflow
+  Español: Flujo de trabajo
+  En GitHub Actions, la definición de un pipeline: disparadores (on), trabajos (jobs) y pasos (steps).
+
+OIDC
+  Inglés: OpenID Connect
+  Protocolo de identidad sobre OAuth 2.0. Permite que un pipeline (GitHub Actions) se autentique en Azure o Google Cloud con tokens temporales, sin guardar secretos.
+
+Git
+  Sistema de control de versiones distribuido. Guarda el historial de cambios (commits) y permite trabajar en ramas.
+  Ejemplo: git log --oneline -5
+
+Commit
+  Español: Confirmación
+  Instantánea de cambios con autor, fecha y mensaje, identificada por un hash.
+
+Rama
+  Inglés: Branch
+  Línea de desarrollo independiente. main suele ser la rama estable desde la que se despliega.
+
+Pull Request / Merge Request
+  Español: Solicitud de incorporación (PR / MR)
+  Propuesta de fusionar una rama en otra, con revisión de código y ejecución de la CI antes de aceptarla.
+
+Merge / rebase
+  Español: Fusión / reorganización
+  Formas de integrar cambios de una rama en otra: merge crea un commit de unión; rebase reescribe los commits encima de la otra rama.
+
+Tag de git
+  Español: Etiqueta
+  Marca un commit concreto, normalmente una versión (v1.9.1), y suele disparar el pipeline de release.
+
+SemVer
+  Inglés: Semantic Versioning
+  Español: Versionado semántico
+  Formato MAYOR.MENOR.PARCHE (2.3.1): mayor rompe compatibilidad, menor añade funciones compatibles y parche corrige errores.
+
+Trunk-based development
+  Español: Desarrollo sobre la rama principal
+  Estrategia con ramas cortas que se integran en main a menudo, apoyada en CI rápida y feature flags.
+
+Feature flag
+  Español: Interruptor de funcionalidad
+  Interruptor de configuración que activa o desactiva una funcionalidad sin redesplegar; permite separar desplegar de lanzar.
+
+Blue/Green
+  Español: Despliegue azul/verde
+  Se mantiene la versión actual (azul) y se levanta la nueva (verde) en paralelo; el tráfico se cambia de golpe y se puede volver atrás al instante.
+
+Canary
+  Español: Despliegue canario
+  Se envía primero un pequeño porcentaje del tráfico a la nueva versión y se amplía si las métricas son buenas.
+
+Lint
+  Español: Análisis de estilo
+  Comprobación automática de estilo y errores comunes en el código (PSR-12 en PHP, gofmt y golangci-lint en Go, ESLint en JavaScript).
+
+Análisis estático
+  Inglés: Static analysis
+  Revisión automática del código sin ejecutarlo para detectar errores de tipos, código muerto o problemas de seguridad (PHPStan, go vet).
+
+Test unitario
+  Inglés: Unit test
+  Prueba automática de una pieza pequeña del código de forma aislada (PHPUnit, go test).
+
+Test de integración / extremo a extremo
+  Inglés: Integration test / End-to-end (E2E) test
+  Pruebas que comprueban varias piezas juntas (con base de datos real) o el recorrido completo de un usuario.
+
+Cobertura
+  Inglés: Code coverage
+  Porcentaje del código que ejecutan los tests.
+
+==============================================================================
+DESARROLLO: PHP, GO Y WEBAPPS (18)
+==============================================================================
+
+PHP
+  Inglés: PHP: Hypertext Preprocessor
+  Español: Preprocesador de hipertexto
+  Lenguaje del lado del servidor muy usado en backends web (Laravel, Symfony, WordPress). En Tienda, el servicio php-api.
+
+PHP-FPM
+  Inglés: FastCGI Process Manager
+  Español: Gestor de procesos FastCGI
+  Gestor de procesos que ejecuta PHP detrás de un servidor web (Nginx). Su número de procesos (pm.max_children) limita las peticiones simultáneas.
+
+OPcache
+  Caché de PHP que guarda el código ya compilado en memoria. Con validate_timestamps=0 no revisa cambios en disco, así que tras desplegar hay que reiniciar los procesos (un rollout restart en Kubernetes).
+
+Composer
+  Gestor de dependencias de PHP. composer install instala exactamente lo que fija composer.lock.
+
+PHPUnit
+  Framework de tests automatizados para PHP.
+
+PHPStan
+  Herramienta de análisis estático para PHP que detecta errores de tipos y código incorrecto sin ejecutarlo.
+
+PSR-12
+  Inglés: PHP Standards Recommendation 12
+  Español: Recomendación de estándares de PHP n.º 12
+  Guía de estilo de código PHP que se comprueba en la CI (phpcs).
+
+Go
+  Inglés: Golang
+  Lenguaje compilado de Google, rápido y con buena concurrencia, muy usado para microservicios. Genera un único binario estático, ideal para imágenes mínimas. En Tienda: go-orders y go-payments.
+
+Binario
+  Inglés: Binary
+  Fichero ejecutable que genera el compilador (go build) a partir del código fuente.
+
+Go modules
+  Español: Módulos de Go
+  Sistema de dependencias de Go: go.mod declara el módulo y sus versiones y go.sum sus sumas de verificación.
+
+go vet / gofmt / golangci-lint
+  Herramientas de calidad de Go: vet detecta construcciones sospechosas, gofmt da formato y golangci-lint agrupa muchos linters.
+
+Webapp
+  Español: Aplicación web
+  Aplicación que se usa desde el navegador. En Tienda, webapp es el frontend: se construye con npm/Vite y se sirve con Nginx.
+
+SPA
+  Inglés: Single Page Application
+  Español: Aplicación de una sola página
+  Webapp que carga una vez y luego actualiza la vista con JavaScript llamando a APIs, sin recargar la página.
+
+npm / Vite
+  npm es el gestor de paquetes de JavaScript; Vite, una herramienta de desarrollo y build rápida para frontends.
+
+Nginx
+  Servidor web y proxy inverso. Sirve estáticos, pasa peticiones a PHP-FPM y es la base de ingress-nginx.
+
+Backend / Frontend
+  Backend: la parte servidor (lógica, API, datos). Frontend: lo que ve y usa el usuario en el navegador.
+
+Microservicios
+  Inglés: Microservices
+  Arquitectura que divide la aplicación en servicios pequeños e independientes que se despliegan por separado y se comunican por HTTP o mensajería.
+
+Monolito
+  Inglés: Monolith
+  Aplicación desplegada como una sola unidad. Más simple de operar, pero escala y se despliega en bloque.
+
+==============================================================================
+BASES DE DATOS Y COLAS (50)
+==============================================================================
+
+SGBD
+  Inglés: Database Management System (DBMS)
+  Español: Sistema gestor de bases de datos
+  Software que crea, consulta, modifica y administra bases de datos (MySQL, PostgreSQL, MongoDB).
+
+SQL
+  Inglés: Structured Query Language
+  Español: Lenguaje de consulta estructurado
+  Lenguaje estándar para consultar y modificar bases de datos relacionales (SELECT, INSERT, UPDATE, DELETE, JOIN).
+
+Base de datos relacional
+  Inglés: Relational database
+  Organiza los datos en tablas con filas y columnas relacionadas entre sí mediante claves, con transacciones ACID.
+
+ACID
+  Inglés: Atomicity, Consistency, Isolation, Durability
+  Español: Atomicidad, consistencia, aislamiento y durabilidad
+  Garantías de las transacciones: se aplican enteras o nada, dejan los datos válidos, no se pisan entre sí y lo confirmado no se pierde.
+
+MySQL
+  Sistema de bases de datos relacional de código abierto, estándar en aplicaciones web (Laravel, WordPress). En Tienda corre como StatefulSet mysql en el namespace data de cada AKS.
+  Ejemplo: mysql -h 127.0.0.1 -u root -p tienda
+
+InnoDB
+  Motor de almacenamiento por defecto de MySQL: transacciones, bloqueo por filas y recuperación ante caídas.
+
+Índice
+  Inglés: Index
+  Estructura que acelera las búsquedas por una o varias columnas a cambio de espacio y de escrituras algo más lentas. Una consulta sin índice adecuado provoca full scan.
+
+EXPLAIN
+  Comando que muestra el plan de ejecución de una consulta: si usa índices, cuántas filas revisa y si hay full scan, ordenaciones en disco o joins costosos. Se revisa junto al slow query log antes de tocar infraestructura.
+  Ejemplo: EXPLAIN SELECT * FROM orders WHERE customer_id = 42;
+
+Full scan
+  Español: Recorrido completo de la tabla
+  La base de datos lee todas las filas de la tabla porque no puede usar un índice. En tablas grandes dispara CPU, disco y latencia (type: ALL en EXPLAIN).
+
+Slow query log
+  Español: Registro de consultas lentas
+  Log de MySQL con las consultas que superan long_query_time; es el punto de partida para optimizar.
+
+Deadlock
+  Español: Interbloqueo
+  Dos transacciones esperan cada una un bloqueo que tiene la otra; el motor aborta una de ellas.
+
+max_connections / pool de conexiones
+  Inglés: Connection pool
+  MySQL limita las conexiones simultáneas (max_connections). Si las réplicas de la aplicación abren demasiadas aparece «Too many connections»; un pool reutiliza conexiones abiertas.
+
+Replicación
+  Inglés: Replication
+  Copia continua de los datos de un servidor primario a réplicas, para alta disponibilidad o para repartir lecturas. En MySQL se basa en el binlog.
+
+Binlog
+  Inglés: Binary log
+  Español: Registro binario
+  Registro de MySQL con todos los cambios; lo usan la replicación y la recuperación a un punto en el tiempo.
+
+Réplica de lectura
+  Inglés: Read replica
+  Copia de solo lectura de la base de datos a la que se envían consultas para descargar al primario. Puede ir con retraso (replication lag).
+
+Failover
+  Español: Conmutación por error
+  Paso automático o manual del servicio a un nodo o réplica de respaldo cuando falla el principal.
+
+Copia de seguridad
+  Inglés: Backup
+  Copia de los datos para poder restaurarlos ante pérdida o corrupción. Una copia no probada no es una copia: hay que ensayar la restauración.
+  Ejemplo: CronJob mysql-backup (mysqldump | gzip)
+
+mysqldump / mongodump
+  Herramientas que exportan una base de datos MySQL o MongoDB a un fichero para copia o migración.
+
+PITR
+  Inglés: Point-In-Time Recovery
+  Español: Recuperación a un momento concreto
+  Restaurar la base de datos al estado exacto de un instante (justo antes de un borrado accidental), combinando una copia completa con los logs de cambios.
+
+NoSQL
+  Inglés: Not Only SQL
+  Español: No solo SQL
+  Familia de bases de datos que no siguen el modelo relacional clásico: documentos (MongoDB), clave-valor (Redis), columnas o grafos.
+
+MongoDB
+  Base de datos NoSQL orientada a documentos JSON/BSON, con esquema flexible. En Tienda corre como StatefulSet mongodb en los GKE.
+  Ejemplo: mongosh "mongodb://root:<pass>@mongodb.data:27017"
+
+BSON
+  Inglés: Binary JSON
+  Español: JSON binario
+  Formato binario en el que MongoDB guarda los documentos; añade tipos como fechas o ObjectId.
+
+Replica set (MongoDB)
+  Español: Conjunto de réplicas
+  Grupo de servidores MongoDB con un primario y secundarios que se replican y eligen un nuevo primario si este cae.
+
+Sharding
+  Español: Particionado horizontal
+  Reparto de los datos entre varios servidores según una clave para escalar más allá de una máquina.
+
+Esquema
+  Inglés: Schema
+  Estructura de los datos (tablas, columnas y tipos). Fijo en SQL y flexible en MongoDB.
+
+Redis
+  Inglés: Remote Dictionary Server
+  Almacén clave-valor en memoria, muy rápido, usado como caché, sesiones, colas sencillas o contadores. Puede persistir en disco con RDB o AOF.
+  Ejemplo: redis-cli -a $REDIS_PASSWORD INFO memory
+
+Clave-valor
+  Inglés: Key-value
+  Modelo de datos en el que cada valor se guarda y se recupera por una clave única.
+
+Caché
+  Inglés: Cache
+  Almacenamiento temporal rápido de datos ya calculados u obtenidos, para no repetir operaciones costosas (consultas, llamadas).
+
+TTL
+  Inglés: Time To Live
+  Español: Tiempo de vida
+  Tiempo tras el cual un dato caduca y se elimina automáticamente (claves de Redis, registros DNS, mensajes). Hay que definirlo para los datos temporales.
+  Ejemplo: EXPIRE session:42 3600
+
+maxmemory / maxmemory-policy
+  maxmemory fija el techo de memoria de Redis y maxmemory-policy la estrategia de expulsión al alcanzarlo (allkeys-lru, volatile-lru, noeviction…).
+
+noeviction
+  Español: Sin expulsión
+  Política de Redis por la que, al llegar a maxmemory, no se borra nada y se rechazan las escrituras con error OOM. Segura para datos que no se pueden perder, peligrosa para una caché.
+
+allkeys-lru
+  Inglés: Least Recently Used
+  Español: Menos usado recientemente
+  Política de Redis que expulsa las claves usadas hace más tiempo; la habitual para una caché.
+
+RDB / AOF
+  Inglés: Redis Database / Append Only File
+  Modos de persistencia de Redis: instantáneas periódicas (RDB) o registro de cada escritura (AOF).
+
+Redis Sentinel
+  Sistema de alta disponibilidad de Redis que vigila el primario y promueve una réplica si cae.
+
+Persistencia
+  Inglés: Persistence
+  Capacidad de conservar los datos en disco aunque el servicio se reinicie.
+
+RabbitMQ
+  Broker de mensajes que implementa AMQP. Desacopla servicios con colas, enrutado y publicación/suscripción. En Tienda conecta go-orders y go-payments.
+  Ejemplo: rabbitmqctl list_queues name messages consumers
+
+Broker de mensajes
+  Inglés: Message broker
+  Español: Intermediario de mensajes
+  Servicio que recibe, guarda y entrega mensajes entre aplicaciones, de modo que emisor y receptor no tienen que estar activos a la vez.
+
+AMQP
+  Inglés: Advanced Message Queuing Protocol
+  Español: Protocolo avanzado de colas de mensajes
+  Protocolo abierto de mensajería que define cómo hablan los clientes con el broker; RabbitMQ lo implementa (puerto 5672).
+
+Exchange / cola / binding / routing key
+  Español: Intercambiador / cola / enlace / clave de enrutado
+  En RabbitMQ, el productor publica en un exchange, que según los bindings y la routing key del mensaje lo copia a una o varias colas, de las que leen los consumidores. La binding key es el patrón con el que se enlaza una cola a un exchange (pedidos.* o pedidos.#) y la routing key es la clave que lleva cada mensaje (pedidos.creado): si encajan, el mensaje llega a esa cola.
+
+Binding / binding key
+  Español: Enlace / clave de enlace
+  Un binding es la regla que une una cola a un exchange en RabbitMQ. Su binding key indica qué mensajes quiere esa cola: igualdad exacta en un exchange direct, patrón con * (una palabra) y # (cero o más) en uno topic.
+  Ejemplo: Cola q.facturacion enlazada a ex.pedidos con binding key pedidos.#
+  Relacionados: Exchange / cola / binding / routing key, Routing key
+
+Routing key
+  Español: Clave de enrutado
+  Etiqueta que el productor pone a cada mensaje al publicarlo en un exchange. El exchange la compara con las binding keys para decidir a qué colas lo copia; si no coincide con ninguna, el mensaje se descarta o va al alternate exchange.
+  Ejemplo: routing key pedidos.creado
+  Relacionados: Binding / binding key
+
+ack / prefetch
+  Español: Confirmación / precarga
+  El consumidor confirma (ack) cada mensaje procesado; si no lo hace, se reentrega. prefetch limita cuántos mensajes sin confirmar recibe a la vez.
+
+At-least-once
+  Español: Entrega al menos una vez
+  Garantía de entrega en la que ningún mensaje se pierde, pero alguno puede llegar duplicado (por ejemplo si el consumidor procesa y cae antes de enviar el ack). Obliga a que los consumidores sean idempotentes. Las alternativas son at-most-once (sin duplicados pero con posibles pérdidas) y exactly-once (difícil y costosa).
+  Relacionados: ack / prefetch, Idempotencia
+
+DLQ / DLX
+  Inglés: Dead Letter Queue / Dead Letter Exchange
+  Español: Cola / intercambiador de mensajes fallidos
+  Destino al que van los mensajes rechazados, caducados o que fallan demasiadas veces, para analizarlos sin bloquear la cola principal.
+
+vhost
+  Inglés: Virtual host
+  Español: Host virtual
+  Espacio aislado dentro de un RabbitMQ con sus propios exchanges, colas y permisos.
+
+Publicación/suscripción
+  Inglés: Pub/Sub
+  Patrón en el que un emisor publica mensajes en un tema y todos los suscriptores reciben una copia.
+
+Comunicación asíncrona
+  Inglés: Asynchronous communication
+  El emisor envía y sigue trabajando sin esperar respuesta inmediata; el receptor procesa cuando puede.
+
+Desacoplar
+  Inglés: Decoupling
+  Hacer que los servicios no dependan directamente unos de otros (normalmente con colas), de forma que uno puede caer o escalar sin arrastrar al resto.
+
+Consistencia eventual
+  Inglés: Eventual consistency
+  Los datos replicados pueden tardar un poco en coincidir, pero terminan igualándose si no hay nuevas escrituras.
+
+KubeBlocks
+  Operador de Kubernetes «todo en uno» para gestionar MySQL, MongoDB, Redis, RabbitMQ y otras bases de datos con una API común.
+
+==============================================================================
+OBSERVABILIDAD (29)
+==============================================================================
+
+Observabilidad
+  Inglés: Observability
+  Capacidad de entender qué pasa dentro de un sistema a partir de sus señales externas: métricas, logs y trazas (los tres pilares).
+
+Monitorización
+  Inglés: Monitoring
+  Vigilancia continua de métricas y estados conocidos con alertas cuando algo se sale de lo normal. Es una parte de la observabilidad.
+
+Métrica
+  Inglés: Metric
+  Valor numérico medido en el tiempo (CPU, latencia, peticiones por segundo, errores). Son baratas de guardar y la base de las alertas.
+
+Log
+  Español: Registro
+  Evento de texto con fecha que cuenta qué ocurrió en un proceso. Da contexto y rastro de auditoría. En contenedores se escriben en stdout/stderr.
+
+Traza
+  Inglés: Trace
+  Recorrido completo de una petición a través de todos los servicios que la atienden, formado por spans. Permite encontrar qué servicio introduce la latencia o el error.
+
+Span
+  Español: Tramo
+  Unidad de una traza: una operación (llamada HTTP, consulta SQL) con su inicio, duración y metadatos.
+
+Grafana
+  Plataforma de visualización: se conecta a fuentes de datos (Prometheus, Loki, Tempo, Azure Monitor) para crear dashboards y alertas. En Tienda corre en el namespace monitoring de cada AKS.
+
+Prometheus
+  Sistema de métricas que recoge (scrape) periódicamente los endpoints /metrics de aplicaciones y exporters, las guarda como series temporales y evalúa reglas de alerta.
+
+PromQL
+  Inglés: Prometheus Query Language
+  Español: Lenguaje de consultas de Prometheus
+  Lenguaje para consultar métricas de Prometheus.
+  Ejemplo: sum(rate(http_requests_total{status=~"5.."}[5m])) by (service)
+
+Exporter
+  Español: Exportador
+  Proceso que traduce métricas de un sistema (MySQL, Redis, RabbitMQ, nodos) al formato de Prometheus.
+
+Scrape
+  Español: Recolección
+  Cada consulta periódica que hace Prometheus a un endpoint /metrics para recoger sus valores.
+
+Alertmanager
+  Componente que recibe las alertas de Prometheus, las agrupa, silencia o inhibe y las envía por correo, Slack, PagerDuty, etc.
+  Ejemplo: amtool alert query
+
+Loki
+  Sistema de logs de Grafana Labs que indexa solo etiquetas (namespace, pod, app), por lo que es barato; se consulta con LogQL.
+  Ejemplo: logcli query '{namespace="backend"} |= "error"'
+
+LogQL
+  Lenguaje de consultas de Loki: selector de etiquetas más filtros y agregaciones.
+
+Tempo
+  Almacén de trazas distribuidas de Grafana Labs.
+
+OpenTelemetry
+  Inglés: OTel
+  Estándar abierto y SDK para instrumentar aplicaciones y emitir métricas, logs y trazas hacia cualquier backend.
+
+APM
+  Inglés: Application Performance Monitoring
+  Español: Monitorización del rendimiento de aplicaciones
+  Herramientas que miden desde dentro de la aplicación: tiempos de respuesta, errores, consultas lentas y dependencias (Application Insights, Datadog APM).
+
+Dashboard
+  Español: Panel de control
+  Pantalla con gráficos y paneles que resumen el estado de un servicio.
+
+Alerta
+  Inglés: Alert
+  Regla que avisa cuando una condición se cumple durante un tiempo (errores 5xx > 2 % durante 5 minutos). Una buena alerta es accionable y avisa de síntomas que ve el usuario.
+
+Latencia
+  Inglés: Latency
+  Tiempo que tarda una petición en recibir respuesta. Se mide en percentiles, no en media.
+
+Percentiles (p50, p95, p99)
+  El p95 es el valor por debajo del cual queda el 95 % de las peticiones. La media esconde a los usuarios lentos; el p95 y el p99 los muestran.
+
+QPS / RPS
+  Inglés: Queries / Requests Per Second
+  Español: Consultas / peticiones por segundo
+  Ritmo de peticiones que atiende un servicio; mide la carga o el tráfico.
+
+Throughput
+  Español: Rendimiento / caudal
+  Cantidad de trabajo procesado por unidad de tiempo (peticiones, mensajes o MB por segundo).
+
+Saturación
+  Inglés: Saturation
+  Lo «lleno» que está un recurso (CPU, memoria, conexiones, cola). Una saturación alta precede a la degradación.
+
+Golden signals
+  Español: Señales doradas
+  Las cuatro señales clave de Google SRE para un servicio: latencia, tráfico, errores y saturación.
+
+RED / USE
+  Inglés: Rate, Errors, Duration / Utilization, Saturation, Errors
+  Español: Ritmo, errores, duración / utilización, saturación, errores
+  Métodos para elegir métricas: RED para servicios (peticiones) y USE para recursos (CPU, disco, red).
+
+Cuello de botella
+  Inglés: Bottleneck
+  Componente que limita el rendimiento de todo el sistema (una consulta sin índice, un pool de conexiones pequeño).
+
+Cardinalidad
+  Inglés: Cardinality
+  Número de combinaciones distintas de etiquetas de una métrica. Poner IDs de usuario como etiqueta dispara la cardinalidad y el coste de Prometheus.
+
+Fuente de datos
+  Inglés: Datasource
+  Conexión de Grafana a un sistema del que lee datos (Prometheus, Loki, Tempo, MySQL, Azure Monitor).
+
+==============================================================================
+REDES Y SEGURIDAD (32)
+==============================================================================
+
+Subred
+  Inglés: Subnet
+  Trozo del rango de una red (10.20.0.0/22) donde se colocan recursos con reglas comunes. En Tienda: snet-aks, snet-ingress y snet-pe.
+
+HTTP
+  Inglés: Hypertext Transfer Protocol
+  Español: Protocolo de transferencia de hipertexto
+  Protocolo de la web y de las API: petición (método, ruta, cabeceras, cuerpo) y respuesta con un código de estado.
+
+Códigos de estado HTTP
+  Inglés: HTTP status codes
+  2xx éxito, 3xx redirección, 4xx error del cliente (401 sin autenticar, 403 prohibido, 404 no existe, 429 demasiadas peticiones) y 5xx error del servidor (500 error interno, 502 bad gateway, 503 no disponible, 504 tiempo de espera del gateway).
+
+502 / 503 / 504
+  Errores típicos de un proxy o ingress: 502 el backend respondió mal o se cerró la conexión; 503 no hay backends disponibles (pods no listos); 504 el backend tardó demasiado.
+
+IP
+  Inglés: Internet Protocol
+  Español: Protocolo de Internet
+  Protocolo que da direcciones a las máquinas (IPv4 como 10.20.0.4 o IPv6) y encamina paquetes entre redes.
+
+CIDR
+  Inglés: Classless Inter-Domain Routing
+  Español: Enrutamiento entre dominios sin clases
+  Notación de rangos de IP: 10.20.0.0/16 son las 65 536 direcciones que comparten los primeros 16 bits; /24 son 256.
+
+IP privada / pública
+  Las privadas (10.x, 172.16-31.x, 192.168.x) solo funcionan dentro de una red; las públicas son alcanzables desde Internet.
+
+DNS
+  Inglés: Domain Name System
+  Español: Sistema de nombres de dominio
+  Traduce nombres (api.tienda.io) a direcciones IP. Registros: A (IPv4), CNAME (alias), MX (correo), TXT (verificaciones).
+  Ejemplo: dig api.tienda.io · nslookup mysql.data.svc.cluster.local
+
+TCP / UDP
+  Inglés: Transmission Control Protocol / User Datagram Protocol
+  Español: Protocolo de control de transmisión / de datagramas de usuario
+  Protocolos de transporte: TCP es fiable y ordenado (HTTP, MySQL); UDP es más ligero y sin garantías (DNS, vídeo).
+
+Puerto
+  Inglés: Port
+  Número que identifica un servicio dentro de una máquina: 22 SSH, 80 HTTP, 443 HTTPS, 3306 MySQL, 5432 PostgreSQL, 6379 Redis, 5672 AMQP, 27017 MongoDB.
+
+TLS / SSL
+  Inglés: Transport Layer Security / Secure Sockets Layer
+  Español: Seguridad de la capa de transporte
+  Cifrado de las comunicaciones. HTTPS es HTTP sobre TLS. SSL es el nombre antiguo, todavía muy usado.
+
+Certificado
+  Inglés: Certificate
+  Documento firmado por una autoridad (CA) que prueba la identidad de un dominio y permite el cifrado TLS. Caduca y hay que renovarlo.
+
+Let's Encrypt
+  Autoridad de certificación gratuita y automatizada; cert-manager la usa para emitir y renovar certificados en Kubernetes.
+
+mTLS
+  Inglés: mutual TLS
+  Español: TLS mutuo
+  Ambos extremos presentan certificado y se verifican mutuamente; habitual entre microservicios con un service mesh.
+
+Balanceador de carga
+  Inglés: Load balancer
+  Reparte el tráfico entre varios destinos sanos. L4 trabaja con TCP/UDP; L7 entiende HTTP (rutas, cabeceras, TLS).
+
+L4 / L7
+  Inglés: Layer 4 / Layer 7 (modelo OSI)
+  Español: Capa 4 (transporte) / capa 7 (aplicación)
+  Niveles del modelo OSI: en L4 se balancea por IP y puerto y en L7 por contenido HTTP.
+
+Proxy inverso
+  Inglés: Reverse proxy
+  Servidor que recibe las peticiones de los clientes y las reenvía a los servidores internos (Nginx, ingress-nginx, Application Gateway).
+
+Traefik
+  Proxy inverso y Ingress Controller de código abierto pensado para contenedores: descubre los servicios automáticamente, renueva certificados TLS con Let's Encrypt y admite sus propios recursos (IngressRoute). Alternativa a ingress-nginx.
+  Relacionados: Ingress Controller, Nginx
+
+ALB
+  Inglés: Application Load Balancer
+  Español: Balanceador de carga de aplicaciones
+  Balanceador L7 (HTTP/HTTPS) de AWS que enruta por host y ruta y termina TLS. En EKS lo crea el AWS Load Balancer Controller a partir de los Ingress. Sus equivalentes son Application Gateway en Azure y el GCLB en Google Cloud.
+  Relacionados: L4 / L7, Application Gateway, GCLB
+
+WAF
+  Inglés: Web Application Firewall
+  Español: Cortafuegos de aplicaciones web
+  Filtra ataques web (inyección SQL, XSS, bots) delante de la aplicación. En modo Detection solo registra; en Prevention bloquea.
+
+Cortafuegos
+  Inglés: Firewall
+  Filtra el tráfico de red permitido o denegado por origen, destino, puerto y protocolo (NSG en Azure, reglas de firewall en Google Cloud, NetworkPolicy en Kubernetes).
+
+NAT
+  Inglés: Network Address Translation
+  Español: Traducción de direcciones de red
+  Permite que máquinas con IP privada salgan a Internet compartiendo una IP pública.
+
+Ingress / Egress
+  Español: Tráfico de entrada / de salida
+  Tráfico que entra a la red o al clúster desde fuera (ingress) y el que sale (egress). No confundir con el objeto Ingress de Kubernetes.
+
+Peering
+  Español: Emparejamiento de redes
+  Conexión privada entre dos VNets o VPCs para que se comuniquen sin pasar por Internet.
+
+VPN
+  Inglés: Virtual Private Network
+  Español: Red privada virtual
+  Túnel cifrado que une una red local (oficina) con la red de la nube, o un equipo con una red privada.
+
+Bastión
+  Inglés: Bastion host / jump box
+  Máquina expuesta y muy vigilada desde la que se salta a servidores internos sin abrirlos a Internet.
+  Ejemplo: ssh bastion-prod
+
+SSH
+  Inglés: Secure Shell
+  Español: Intérprete de órdenes seguro
+  Protocolo para conectarse de forma cifrada a una máquina remota y ejecutar comandos (puerto 22), autenticándose con claves.
+
+Principio de mínimo privilegio
+  Inglés: Least privilege
+  Dar a cada usuario, identidad o pod solo los permisos que necesita, y nada más.
+
+Rotación de secretos
+  Inglés: Secret rotation
+  Cambiar periódicamente contraseñas, claves y tokens (y desplegar el valor nuevo) para limitar el daño si se filtran.
+
+Zero Trust
+  Español: Confianza cero
+  Modelo de seguridad en el que no se confía en nada por estar «dentro» de la red: cada acceso se autentica y autoriza.
+
+DDoS
+  Inglés: Distributed Denial of Service
+  Español: Denegación de servicio distribuida
+  Ataque que satura un servicio con tráfico desde muchos orígenes.
+
+Rate limiting
+  Español: Limitación de ritmo
+  Limitar cuántas peticiones acepta un servicio por cliente y tiempo; protege de abusos y picos (responde 429).
+
+==============================================================================
+FIABILIDAD, OPERACIÓN E INCIDENTES (31)
+==============================================================================
+
+SRE
+  Inglés: Site Reliability Engineering
+  Español: Ingeniería de fiabilidad de sitios
+  Disciplina, nacida en Google, que aplica ingeniería de software a la operación: SLO, presupuestos de error, automatización, gestión de incidentes y postmortems.
+
+DevOps
+  Inglés: Development + Operations
+  Español: Desarrollo y operaciones
+  Cultura y prácticas que unen desarrollo y operación para entregar software de forma rápida y fiable: automatización, CI/CD, IaC, observabilidad y responsabilidad compartida.
+
+Ingeniería de plataforma
+  Inglés: Platform engineering
+  Construir y mantener la plataforma interna (clústeres, pipelines, observabilidad, plantillas) que usan los equipos de desarrollo para desplegar por sí mismos.
+
+Incidente de producción
+  Inglés: Production incident
+  Evento que degrada o interrumpe el servicio real. Primero se restaura el servicio (mitigar) y después se busca la causa raíz.
+  Ejemplo: incident list · incident start INC-001 (terminal)
+
+Mitigación
+  Inglés: Mitigation
+  Acción rápida para devolver el servicio aunque no arregle la causa (rollback, escalar, desactivar una función). Va antes que el arreglo definitivo.
+
+RCA
+  Inglés: Root Cause Analysis
+  Español: Análisis de causa raíz
+  Investigación de la razón última de un incidente, no solo del síntoma, para evitar que se repita. Técnicas: los 5 porqués, línea temporal, diagrama de Ishikawa.
+  Ejemplo: incident resolve --rca "..." en el terminal
+
+Postmortem
+  Español: Análisis posterior al incidente
+  Documento sin culpables (blameless) con la cronología, el impacto, la causa raíz, lo que funcionó y las acciones para que no vuelva a pasar.
+
+Diagnóstico del clúster al código
+  Enfoque de la oferta: empezar por la infraestructura (nodos, pods, eventos, recursos), seguir por las señales (métricas, logs, trazas) y terminar en el código o la configuración que causó el fallo.
+
+SLI
+  Inglés: Service Level Indicator
+  Español: Indicador de nivel de servicio
+  Métrica que mide la calidad del servicio vista por el usuario: porcentaje de peticiones correctas o por debajo de 300 ms.
+
+SLO
+  Inglés: Service Level Objective
+  Español: Objetivo de nivel de servicio
+  Meta interna para un SLI en una ventana de tiempo: 99,9 % de peticiones correctas en 28 días.
+
+SLA
+  Inglés: Service Level Agreement
+  Español: Acuerdo de nivel de servicio
+  Compromiso contractual con clientes (con penalizaciones si se incumple). Debe ser menos exigente que el SLO.
+
+Presupuesto de errores
+  Inglés: Error budget
+  Margen de fallo que permite el SLO (con 99,9 %, unos 43 minutos al mes). Si se agota, se frenan los lanzamientos y se prioriza la fiabilidad.
+
+MTTD / MTTR
+  Inglés: Mean Time To Detect / Mean Time To Recover (Repair)
+  Español: Tiempo medio de detección / de recuperación
+  Cuánto se tarda de media en darse cuenta de un fallo y en devolver el servicio. Las buenas alertas reducen el MTTD y los runbooks y el rollback, el MTTR.
+
+MTBF
+  Inglés: Mean Time Between Failures
+  Español: Tiempo medio entre fallos
+  Tiempo medio que pasa entre un fallo y el siguiente.
+
+Guardia
+  Inglés: On-call
+  Turno en el que una persona atiende las alertas y los incidentes fuera de horario.
+
+Runbook / playbook
+  Español: Manual de operación
+  Procedimiento paso a paso para diagnosticar y resolver un tipo de alerta o incidente.
+
+Toil
+  Español: Trabajo repetitivo
+  Trabajo operativo manual, repetitivo y automatizable que no aporta valor duradero. SRE busca reducirlo con automatización.
+
+Guardrails
+  Español: Barreras de protección
+  Controles automáticos que impiden o avisan de cambios peligrosos sin bloquear el trabajo normal: directivas (Azure Policy, admission controllers), aprobaciones obligatorias para prod, límites de recursos, presupuestos, bloqueos de recursos o checks en el pipeline.
+  Relacionados: Azure Policy, Bloqueo de recursos, Principio de mínimo privilegio
+
+Degradación
+  Inglés: Degradation
+  El servicio funciona pero peor (más lento, con errores parciales o sin alguna función), en lugar de caerse del todo.
+
+Tolerancia a fallos
+  Inglés: Fault tolerance
+  Capacidad de seguir funcionando aunque falle un componente.
+
+Timeout
+  Español: Tiempo de espera máximo
+  Límite de espera de una llamada. Sin timeouts, un servicio lento bloquea hilos y conexiones de todos los que lo llaman.
+
+Reintento
+  Inglés: Retry
+  Repetir una operación fallida. Solo es seguro si la operación es idempotente, y debe hacerse con backoff y jitter.
+
+Jitter
+  Español: Variación aleatoria
+  Aleatoriedad que se añade a las esperas entre reintentos para que muchos clientes no reintenten a la vez y provoquen una tormenta de reintentos.
+
+Tormenta de reintentos
+  Inglés: Retry storm / thundering herd
+  Muchos clientes reintentan a la vez contra un servicio que se recupera y lo vuelven a tumbar. Se evita con backoff, jitter, límites de reintentos y circuit breaker.
+
+Circuit breaker
+  Español: Disyuntor
+  Patrón que, tras varios fallos seguidos de un servicio, deja de llamarlo durante un tiempo (circuito abierto) y responde con un error rápido o un valor por defecto; luego prueba de nuevo (semiabierto).
+
+Bulkhead
+  Español: Mamparo / compartimentación
+  Aislar recursos (pools de conexiones, hilos, colas) por dependencia o cliente para que el fallo de uno no agote los de todos, como los compartimentos estancos de un barco.
+
+Graceful shutdown
+  Español: Parada ordenada
+  Al recibir SIGTERM, la aplicación deja de aceptar peticiones, termina las que tiene en curso y cierra conexiones antes de salir. Evita errores en cada despliegue.
+
+Health check
+  Español: Comprobación de estado
+  Endpoint (/healthz) o prueba que indica si un servicio está vivo y listo. Lo usan balanceadores, sondas de Kubernetes y uptime checks.
+
+Chaos engineering
+  Español: Ingeniería del caos
+  Provocar fallos controlados (matar pods o nodos, añadir latencia) para comprobar que el sistema resiste.
+
+Capacity planning
+  Español: Planificación de capacidad
+  Prever cuántos recursos harán falta con el crecimiento y los picos, para escalar antes de saturarse.
+
+Prueba de carga
+  Inglés: Load test
+  Generar tráfico artificial (k6, JMeter, Locust) para medir el rendimiento y encontrar el límite del sistema.
+
+==============================================================================
+LINUX Y SISTEMAS (24)
+==============================================================================
+
+Linux
+  Sistema operativo de código abierto en el que corren casi todos los servidores, nodos de Kubernetes y contenedores.
+
+Kernel del host
+  Inglés: Host kernel
+  Español: Núcleo del sistema anfitrión
+  Núcleo del sistema operativo del nodo, que comparten todos los contenedores que corren en él. Por eso un contenedor arranca rápido, pero también por eso un fallo o una vulnerabilidad del kernel afecta a todos (a diferencia de una máquina virtual, que tiene su propio kernel). El OOM killer y los cgroups son parte del kernel.
+  Relacionados: Contenedor, cgroups, Namespaces de Linux, Máquina virtual
+
+Shell / Bash
+  Intérprete de comandos de Linux. Bash permite encadenar comandos, usar variables, bucles y scripts.
+
+stdin / stdout / stderr
+  Inglés: Standard input / output / error
+  Español: Entrada / salida / error estándar
+  Canales de un proceso. Los logs de los contenedores son su stdout y su stderr.
+
+Tubería y redirección
+  Inglés: Pipe (|) / redirection (>, >>, 2>&1)
+  La tubería pasa la salida de un comando a otro (kubectl get pods -A | grep -v Running); la redirección la guarda en un fichero.
+
+Código de salida
+  Inglés: Exit code
+  Número que devuelve un proceso al terminar: 0 es éxito y cualquier otro valor, error. 1 es error genérico, 127 comando no encontrado y 128+N muerto por la señal N.
+
+Señales: SIGTERM y SIGKILL
+  Inglés: Signals
+  SIGTERM (15) pide al proceso que termine de forma ordenada; SIGKILL (9) lo mata sin darle opción a limpiar. Kubernetes envía SIGTERM y, si el proceso no ha terminado al acabar el periodo de gracia (30 s por defecto), SIGKILL.
+
+Proceso / PID
+  Inglés: Process / Process ID
+  Español: Proceso / identificador de proceso
+  Programa en ejecución, identificado por un número. En un contenedor, tu aplicación suele ser el PID 1.
+
+systemd / systemctl
+  Gestor de servicios de Linux. systemctl start|stop|restart|status controla servicios como el kubelet o containerd en un nodo.
+  Ejemplo: systemctl status kubelet
+
+journalctl
+  Lee los logs del sistema que guarda systemd (journald).
+  Ejemplo: journalctl -u kubelet --since "10 min ago"
+
+df / du
+  df muestra el espacio libre de cada sistema de ficheros y du lo que ocupa cada directorio. Un disco lleno provoca DiskPressure y desalojos en el nodo.
+  Ejemplo: df -h · du -sh /var/log/*
+
+Inodo
+  Inglés: Inode
+  Estructura que representa cada fichero. Un disco puede quedarse sin inodos (millones de ficheros pequeños) aunque le quede espacio.
+
+Swap
+  Español: Memoria de intercambio
+  Espacio en disco usado como memoria extra. Kubernetes lo desactiva tradicionalmente (swapoff -a) porque hace impredecibles los límites de memoria.
+
+cgroups
+  Inglés: Control groups
+  Español: Grupos de control
+  Mecanismo del kernel que limita y mide los recursos (CPU, memoria) de grupos de procesos. Es lo que aplica los requests y limits de los contenedores.
+
+Namespaces de Linux
+  Mecanismo del kernel que aísla lo que ve un proceso (procesos, red, ficheros). Junto con los cgroups hace posibles los contenedores. No confundir con los namespaces de Kubernetes.
+
+Permisos (chmod / chown)
+  Cada fichero tiene dueño, grupo y permisos de lectura, escritura y ejecución (rwx), que se cambian con chmod y chown.
+
+sudo
+  Inglés: superuser do
+  Español: Ejecutar como superusuario
+  Ejecuta un comando con privilegios de root.
+
+cron
+  Planificador de tareas periódicas de Unix. Su sintaxis (min hora día mes díaSemana) es la misma que usa el CronJob de Kubernetes: «0 2 * * *» significa cada día a las 02:00.
+
+grep / awk / sed
+  Herramientas de texto: grep filtra líneas, awk extrae columnas y calcula y sed sustituye texto.
+
+jq / yq
+  Procesadores de JSON (jq) y YAML (yq) desde la línea de comandos.
+  Ejemplo: kubectl get pods -o json | jq ".items[].metadata.name"
+
+curl
+  Cliente HTTP de línea de comandos para probar APIs y endpoints.
+  Ejemplo: curl -sv https://api.tienda.io/healthz
+
+Variables de shell / export
+  Valores con nombre en la shell ($HOME, $KUBECONFIG). export los pasa a los procesos hijos.
+
+Script
+  Fichero con una secuencia de comandos para automatizar tareas (#!/bin/bash al principio).
+
+Máquina virtual
+  Inglés: Virtual Machine (VM)
+  Ordenador emulado con su propio sistema operativo completo sobre un hipervisor. Los nodos de AKS y GKE son máquinas virtuales.

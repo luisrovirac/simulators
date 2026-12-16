@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Terminal DevOps/SRE</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/terminal.css">
+</head>
+<body>
+  <header class="term-bar">
+    <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+    <span class="term-title">Terminal DevOps/SRE · <span id="who"></span></span>
+    <div class="term-actions">
+      <button type="button" data-cmd="help" title="Ayuda general">help</button>
+      <button type="button" data-cmd="incident list" title="Incidentes de producción">incidentes</button>
+      <button type="button" data-cmd="tasks" title="Tareas prácticas">tareas</button>
+      <button type="button" data-cmd="progress" title="Tu progreso">progreso</button>
+      <button type="button" id="btn-clear" title="Limpiar pantalla (Ctrl+L)">limpiar</button>
+    </div>
+  </header>
+  <main class="term" id="term" aria-label="Terminal">
+    <div id="out" class="out" role="log" aria-live="polite"></div>
+    <div class="line" id="line">
+      <span id="prompt" class="prompt"></span><input id="cmd" class="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Comando">
+    </div>
+  </main>
+  <script src="/assets/terminal.js"></script>
+</body>
+</html>

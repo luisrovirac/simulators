@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iniciar sesión · Plataforma de simuladores</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <script src="/assets/theme.js"></script>
+  <link rel="stylesheet" href="/assets/platform.css">
+  <script src="/assets/icons.js"></script>
+</head>
+<body>
+  <main class="auth-page">
+    <section class="auth-hero">
+      <div class="brand-logo" style="width:46px;height:46px;border-radius:12px" data-icon="logo"></div>
+      <h1>Practica cloud y DevOps en un solo lugar</h1>
+      <p>Cada usuario tiene su propio entorno: lo que crees, edites o borres en Azure, Google Cloud, el terminal o los tests queda guardado en tu cuenta y lo verás al volver.</p>
+      <div class="hero-mods">
+        <div class="hero-mod"><div class="mod-ico azure" data-icon="azure"></div><div><b>Azure</b><span>Portal con suscripciones, recursos, RBAC, políticas y costos.</span></div></div>
+        <div class="hero-mod"><div class="mod-ico gcp" data-icon="gcp"></div><div><b>Google Cloud</b><span>Consola con proyectos, 35 productos y Cloud Shell.</span></div></div>
+        <div class="hero-mod"><div class="mod-ico terminal" data-icon="terminal"></div><div><b>Terminal DevOps/SRE</b><span>kubectl, git, docker, bases de datos e incidentes.</span></div></div>
+        <div class="hero-mod"><div class="mod-ico tests" data-icon="tests"></div><div><b>Tests</b><span>5 tipos de test de entrevista con historial.</span></div></div>
+      </div>
+    </section>
+    <section class="auth-box">
+      <div class="auth-card">
+        <h2 id="title">Bienvenido</h2>
+        <p class="sub" id="subtitle">Inicia sesión para continuar donde lo dejaste.</p>
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" id="tab-login" aria-selected="true" aria-controls="form-login">Iniciar sesión</button>
+          <button type="button" role="tab" id="tab-register" aria-selected="false" aria-controls="form-register">Crear cuenta</button>
+        </div>
+
+        <form id="form-login" role="tabpanel" aria-labelledby="tab-login" novalidate>
+          <div class="field"><label for="l-user">Usuario</label><input id="l-user" name="username" autocomplete="username" autocapitalize="none" required autofocus></div>
+          <div class="field"><label for="l-pass">Contraseña</label><input id="l-pass" name="password" type="password" autocomplete="current-password" required></div>
+          <p class="error" id="l-error" role="alert"></p>
+          <button class="btn primary" type="submit">Entrar</button>
+        </form>
+
+        <form id="form-register" role="tabpanel" aria-labelledby="tab-register" hidden novalidate>
+          <div class="field"><label for="r-name">Nombre</label><input id="r-name" name="displayName" autocomplete="name" required></div>
+          <div class="field">
+            <label for="r-user">Usuario</label>
+            <input id="r-user" name="username" autocomplete="username" autocapitalize="none" pattern="[a-z][a-z0-9_-]{2,31}" required>
+            <span class="hint">Minúsculas, dígitos, "-" o "_" (3-32). También será tu usuario Linux en el terminal.</span>
+          </div>
+          <div class="field"><label for="r-pass">Contraseña</label><input id="r-pass" name="password" type="password" autocomplete="new-password" minlength="6" required><span class="hint">Mínimo 6 caracteres.</span></div>
+          <div class="field">
+            <label for="r-role">Rol en el terminal DevOps/SRE</label>
+            <select id="r-role" name="cmdRole">
+              <option value="sre">sre: acceso completo (dev, pre, prod)</option>
+              <option value="developer">developer: prod de sólo lectura</option>
+              <option value="viewer">viewer: sólo lectura</option>
+            </select>
+          </div>
+          <p class="error" id="r-error" role="alert"></p>
+          <button class="btn primary" type="submit">Crear cuenta y entrar</button>
+        </form>
+      </div>
+    </section>
+  </main>
+  <script src="/assets/login.js"></script>
+</body>
+</html>

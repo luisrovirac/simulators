@@ -1,0 +1,22 @@
+{
+  "name": "plataforma-simuladores",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plataforma unificada de simuladores: Azure, Google Cloud, terminal DevOps/SRE y tests, con login y una sola base de datos SQLite",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "build": "next build modules/azure",
+    "start": "node server.mjs --prod",
+    "reset-db": "node scripts/reset-db.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "next": "15.5.29",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  }
+}

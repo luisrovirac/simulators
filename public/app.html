@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plataforma de simuladores</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <script src="/assets/theme.js"></script>
+  <link rel="stylesheet" href="/assets/platform.css">
+  <script src="/assets/icons.js"></script>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="side" aria-label="Menú principal">
+      <div class="brand">
+        <div class="brand-logo" data-icon="logo"></div>
+        <div class="brand-text"><b>Simuladores</b><span>Cloud · DevOps · Entrevista</span></div>
+      </div>
+      <nav class="nav" id="nav">
+        <a href="#/inicio" data-mod="inicio" title="Inicio"><span class="mod-ico inicio" data-icon="inicio"></span><span class="txt">Inicio<small>Tu actividad</small></span></a>
+        <a href="#/glosario" data-mod="glosario" title="Glosario"><span class="mod-ico glosario" data-icon="glosario"></span><span class="txt">Glosario<small>Términos y siglas</small></span></a>
+        <a href="#/glosario-interactivo" data-mod="glosario-interactivo" title="Glosario interactivo"><span class="mod-ico gi" data-icon="glosarioInteractivo"></span><span class="txt">Glosario interactivo<small>Pasa el ratón por cada palabra</small></span></a>
+        <div class="nav-label">Áreas de trabajo</div>
+        <a href="#/azure" data-mod="azure" title="Azure"><span class="mod-ico azure" data-icon="azure"></span><span class="txt">Azure<small>Portal de Azure</small></span></a>
+        <a href="#/gcp" data-mod="gcp" title="Google Cloud"><span class="mod-ico gcp" data-icon="gcp"></span><span class="txt">Google Cloud<small>Consola de GCP</small></span></a>
+        <a href="#/terminal" data-mod="terminal" title="Comandos"><span class="mod-ico terminal" data-icon="terminal"></span><span class="txt">Comandos<small>Terminal DevOps/SRE</small></span></a>
+        <a href="#/tests" data-mod="tests" title="Tests"><span class="mod-ico tests" data-icon="tests"></span><span class="txt">Tests<small>Preparación de entrevista</small></span></a>
+        <div class="nav-label">Empresa desplegada</div>
+        <a href="#/azure-tienda" data-mod="azure-tienda" title="Azure desplegado"><span class="mod-ico azure deployed" data-icon="azure"></span><span class="txt">Azure desplegado<small>Tienda en AKS</small></span></a>
+        <a href="#/gcp-tienda" data-mod="gcp-tienda" title="Google Cloud desplegado"><span class="mod-ico gcp deployed" data-icon="gcp"></span><span class="txt">Google Cloud desplegado<small>Tienda en GKE</small></span></a>
+        <a href="#/multicloud" data-mod="multicloud" title="Multicloud + comandos"><span class="mod-ico multicloud" data-icon="multicloud"></span><span class="txt">Multicloud + comandos<small>Azure, GCP y terminal</small></span></a>
+      </nav>
+      <div class="side-foot">
+        <button class="side-btn" id="btn-reload" type="button" title="Recargar el área de trabajo"><span data-icon="reload"></span><span class="txt">Recargar área</span></button>
+        <button class="side-btn" id="btn-theme" type="button" title="Cambiar tema"><span data-slot="ico" data-icon="sun"></span><span class="txt">Tema: Oscuro</span></button>
+        <button class="side-btn" id="btn-collapse" type="button" title="Contraer menú" aria-expanded="true"><span data-icon="collapse"></span><span class="txt">Contraer menú</span></button>
+        <button class="me" id="btn-me" type="button" title="Mi perfil">
+          <span class="avatar" id="me-avatar">·</span>
+          <span class="who"><b id="me-name">…</b><span id="me-user"></span></span>
+        </button>
+        <button class="side-btn" id="btn-logout" type="button" title="Cerrar sesión"><span data-icon="logout"></span><span class="txt">Cerrar sesión</span></button>
+      </div>
+    </aside>
+
+    <main class="work" id="work">
+      <section id="view-inicio" class="home" aria-label="Inicio">
+        <div class="home-inner">
+          <h1 id="hello">Hola</h1>
+          <p class="lead">Elige en el menú lateral dónde quieres trabajar. Aquí ves lo que has hecho en cada área.</p>
+          <div class="cards" id="cards"></div>
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Tu actividad reciente</h2>
+              <div class="filters" id="filters" role="group" aria-label="Filtrar por área">
+                <button class="chip" type="button" data-f="" aria-pressed="true">Todo</button>
+                <button class="chip" type="button" data-f="azure" aria-pressed="false">Azure</button>
+                <button class="chip" type="button" data-f="gcp" aria-pressed="false">Google Cloud</button>
+                <button class="chip" type="button" data-f="terminal" aria-pressed="false">Comandos</button>
+                <button class="chip" type="button" data-f="tienda" aria-pressed="false">Desplegado</button>
+                <button class="chip" type="button" data-f="tests" aria-pressed="false">Tests</button>
+              </div>
+            </div>
+            <ul class="feed" id="feed"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-glosario" class="gloss" aria-label="Glosario" hidden>
+        <div class="gloss-inner">
+          <header class="gloss-head">
+            <div>
+              <h1>Glosario</h1>
+              <p class="lead">Términos técnicos y siglas de la oferta (Kubernetes AKS/GKE con Kustomize, CI/CD de PHP, Go y webapps, MySQL, MongoDB, Redis, RabbitMQ, Grafana e incidencias de producción) y de los simuladores. Cada sigla aparece desarrollada en inglés y traducida al español.</p>
+            </div>
+          </header>
+          <div class="gloss-tools">
+            <div class="gloss-search">
+              <label class="sr-only" for="g-q">Buscar en el glosario</label>
+              <input id="g-q" type="search" placeholder="Buscar: AKS, OOMKilled, overlay, latencia…" autocomplete="off">
+              <span class="gloss-count" id="g-count" aria-live="polite"></span>
+            </div>
+            <div class="seg" role="group" aria-label="Ordenar">
+              <button type="button" data-order="normal" aria-pressed="true" title="Orden original del glosario">Normal</button>
+              <button type="button" data-order="cat" aria-pressed="false" title="Agrupado por tema">Por tema</button>
+              <button type="button" data-order="az" aria-pressed="false" title="Orden alfabético con índice de letras">A–Z</button>
+            </div>
+          </div>
+          <div class="filters gloss-cats" id="g-cats" role="group" aria-label="Filtrar por tema"></div>
+          <nav class="gloss-letters" id="g-letters" aria-label="Ir a la letra"></nav>
+          <div id="g-list" class="gloss-list"></div>
+        </div>
+      </section>
+
+      <section id="view-glosario-interactivo" class="gloss gi" aria-label="Glosario interactivo" hidden>
+        <div class="gloss-inner">
+          <header class="gloss-head">
+            <h1>Glosario interactivo</h1>
+            <p class="lead">Todas las palabras del glosario de un vistazo. El color indica el tema: pasa el ratón por una palabra (o llega a ella con el tabulador) para ver su definición. En pantallas táctiles, tócala.</p>
+          </header>
+          <div class="gloss-tools">
+            <div class="gloss-search">
+              <label class="sr-only" for="gi-q">Filtrar palabras</label>
+              <input id="gi-q" type="search" placeholder="Filtrar: AKS, pod, latencia…" autocomplete="off">
+              <span class="gloss-count" id="gi-count" aria-live="polite"></span>
+            </div>
+          </div>
+          <div class="filters gi-legend" id="gi-legend" role="group" aria-label="Filtrar por tema"></div>
+          <div class="gi-cloud" id="gi-cloud"></div>
+        </div>
+        <div class="gi-tip" id="gi-tip" role="tooltip" hidden></div>
+      </section>
+
+      <section id="view-multicloud" class="mc" aria-label="Multicloud + comandos" hidden>
+        <header class="mc-bar">
+          <div class="mc-title">
+            <span class="mod-ico multicloud" data-icon="multicloud"></span>
+            <div><b>Multicloud + comandos</b><small>Tienda desplegada en Azure y Google Cloud. Lo que hagas en el terminal se refleja en los portales y al revés.</small></div>
+          </div>
+          <div class="seg" role="group" aria-label="Portal a la derecha" id="mc-view">
+            <button type="button" data-view="azure" aria-pressed="true">Azure</button>
+            <button type="button" data-view="gcp" aria-pressed="false">Google Cloud</button>
+            <button type="button" data-view="none" aria-pressed="false">Solo terminal</button>
+          </div>
+          <div class="mc-actions">
+            <label class="mc-auto" title="Recarga el portal visible cuando un comando cambia algo en él"><input type="checkbox" id="mc-auto" checked> Actualizar el portal tras cada comando</label>
+            <button class="btn sm" type="button" id="mc-sync" title="Sincroniza ahora el terminal con los dos portales">Sincronizar</button>
+            <button class="btn sm" type="button" id="mc-cheats-btn" aria-expanded="false" aria-controls="mc-cheats">Comandos útiles</button>
+          </div>
+        </header>
+        <div class="mc-body" id="mc-body">
+          <div class="mc-pane mc-term" id="mc-term"></div>
+          <div class="mc-split" id="mc-split" role="separator" aria-orientation="vertical" aria-label="Cambiar el ancho del terminal" tabindex="0"></div>
+          <div class="mc-pane mc-portal" id="mc-portal"></div>
+          <aside class="mc-cheats" id="mc-cheats" hidden aria-label="Comandos útiles"></aside>
+        </div>
+        <p class="mc-status" id="mc-status" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="dlg-profile" aria-labelledby="dlg-profile-title">
+    <form method="dialog" id="form-profile" novalidate>
+      <div class="dlg-head"><h2 id="dlg-profile-title">Mi perfil</h2></div>
+      <div class="dlg-body">
+        <div class="field"><label for="p-user">Usuario</label><input id="p-user" disabled></div>
+        <div class="field"><label for="p-name">Nombre</label><input id="p-name" name="displayName" required></div>
+        <div class="field">
+          <label for="p-role">Rol en el terminal DevOps/SRE</label>
+          <select id="p-role" name="cmdRole">
+            <option value="sre">sre: acceso completo (dev, pre, prod)</option>
+            <option value="developer">developer: prod de sólo lectura</option>
+            <option value="viewer">viewer: sólo lectura</option>
+          </select>
+        </div>
+        <fieldset class="appearance">
+          <legend>Apariencia</legend>
+          <div class="theme-opts" role="radiogroup" aria-label="Tema">
+            <label class="theme-opt"><input type="radio" name="theme" value="light"><span class="swatch light" aria-hidden="true"></span><span>Claro</span></label>
+            <label class="theme-opt"><input type="radio" name="theme" value="dark"><span class="swatch dark" aria-hidden="true"></span><span>Oscuro</span></label>
+            <label class="theme-opt"><input type="radio" name="theme" value="system"><span class="swatch system" aria-hidden="true"></span><span>Según el sistema</span></label>
+          </div>
+          <label class="check"><input type="checkbox" id="p-sync" name="themeSync"><span>Aplicar también en Azure, Google Cloud y Tests<small>Si lo desactivas, cada área conserva el tema que elijas dentro de ella. El terminal siempre es oscuro.</small></span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Cambiar contraseña (opcional)</legend>
+          <div class="field"><label for="p-cur">Contraseña actual</label><input id="p-cur" name="currentPassword" type="password" autocomplete="current-password"></div>
+          <div class="field"><label for="p-new">Nueva contraseña</label><input id="p-new" name="password" type="password" autocomplete="new-password" minlength="6"></div>
+        </fieldset>
+        <p class="error" id="p-error" role="alert"></p>
+      </div>
+      <div class="dlg-foot">
+        <button class="btn" type="button" id="p-cancel">Cancelar</button>
+        <button class="btn primary" type="submit" id="p-save">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/assets/glossary-data.js"></script>
+  <script src="/assets/app.js"></script>
+</body>
+</html>
