@@ -1,0 +1,19 @@
+# Configuración de Netlify (no hace falta configurar nada en el panel).
+# base = "netlify": el build se hace en esa carpeta, que no tiene package.json, así que Netlify
+# no instala dependencias ni trata el proyecto como Next.js (el portal de Azure corre en el servidor).
+# build.sh copia los archivos estáticos a netlify/dist y genera las reglas de proxy hacia BACKEND_URL.
+
+[build]
+  base = "netlify"
+  command = "bash build.sh"
+  publish = "dist"          # relativo a base: netlify/dist
+
+[build.environment]
+  BACKEND_URL = "https://simuladores-api.devsax.site"
+  NETLIFY_NEXT_PLUGIN_SKIP = "true"
+
+# Las páginas cambian a menudo: que el navegador siempre revalide
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "no-cache"
