@@ -304,6 +304,77 @@ export const POLICY_DEFINITIONS = [
     evaluate: (r) => !(r.properties.firewallRules || []).some((rule) => rule.startIp === "0.0.0.0" && rule.endIp === "255.255.255.255"),
     reason: () => ({ es: "Regla de firewall abierta a todo Internet", en: "Firewall rule open to the whole Internet" }),
   },
+  {
+    id: "aks-defender-enabled",
+    category: "Kubernetes",
+    name: { es: "Los clústeres de AKS deben tener Defender for Containers", en: "AKS clusters should have Defender for Containers enabled" },
+    description: {
+      es: "Exige el perfil de seguridad de Defender (análisis de vulnerabilidades y detección de amenazas en tiempo de ejecución).",
+      en: "Requires the Defender security profile (vulnerability assessment and runtime threat detection).",
+    },
+    effects: ["Deny", "Audit"],
+    defaultEffect: "Audit",
+    params: [],
+    appliesTo: ["Microsoft.ContainerService/managedClusters"],
+    evaluate: (r) => !!r.properties.defenderForContainers,
+    reason: () => ({ es: "Defender for Containers deshabilitado", en: "Defender for Containers is disabled" }),
+  },
+  {
+    id: "aks-hardening-baseline",
+    category: "Kubernetes",
+    name: { es: "Línea base de hardening de AKS", en: "AKS hardening baseline" },
+    description: {
+      es: "Exige Entra ID + RBAC, cuentas locales deshabilitadas, directiva de red y complemento Azure Policy (Gatekeeper).",
+      en: "Requires Entra ID + RBAC, local accounts disabled, a network policy and the Azure Policy add-on (Gatekeeper).",
+    },
+    effects: ["Deny", "Audit"],
+    defaultEffect: "Audit",
+    params: [],
+    appliesTo: ["Microsoft.ContainerService/managedClusters"],
+    evaluate: (r) => !!r.properties.entraRbac && !!r.properties.disableLocalAccounts && !!r.properties.azurePolicy && !!r.properties.networkPolicy && r.properties.networkPolicy !== "none",
+    reason: (r) => {
+      const missing = [
+        !r.properties.entraRbac && "entraRbac",
+        !r.properties.disableLocalAccounts && "disableLocalAccounts",
+        !r.properties.azurePolicy && "azurePolicy",
+        (!r.properties.networkPolicy || r.properties.networkPolicy === "none") && "networkPolicy",
+      ].filter(Boolean);
+      return { es: `Faltan controles: ${missing.join(", ")}`, en: `Missing controls: ${missing.join(", ")}` };
+    },
+  },
+  {
+    id: "disable-local-auth",
+    category: "Security",
+    name: { es: "Deshabilitar la autenticación local (App Configuration, Event Hubs, Service Bus)", en: "Disable local authentication (App Configuration, Event Hubs, Service Bus)" },
+    description: {
+      es: "Obliga a usar Microsoft Entra ID (RBAC) en lugar de claves de acceso / SAS.",
+      en: "Forces Microsoft Entra ID (RBAC) instead of access keys / SAS.",
+    },
+    effects: ["Deny", "Audit", "Modify"],
+    defaultEffect: "Audit",
+    params: [],
+    appliesTo: ["Microsoft.AppConfiguration/configurationStores", "Microsoft.EventHub/namespaces", "Microsoft.ServiceBus/namespaces"],
+    evaluate: (r) => r.properties.localAuth === false,
+    reason: () => ({ es: "La autenticación local está habilitada", en: "Local authentication is enabled" }),
+    modify: (r) => {
+      r.properties.localAuth = false;
+    },
+  },
+  {
+    id: "sql-entra-only-auth",
+    category: "SQL",
+    name: { es: "Azure SQL debe usar solo autenticación de Microsoft Entra", en: "Azure SQL should use Microsoft Entra-only authentication" },
+    description: {
+      es: "Bloquea los inicios de sesión SQL con contraseña.",
+      en: "Blocks password-based SQL logins.",
+    },
+    effects: ["Deny", "Audit"],
+    defaultEffect: "Audit",
+    params: [],
+    appliesTo: ["Microsoft.Sql/servers"],
+    evaluate: (r) => !!r.properties.entraOnlyAuth,
+    reason: () => ({ es: "Autenticación SQL con contraseña habilitada", en: "Password-based SQL authentication is enabled" }),
+  },
 ];
 
 export function getPolicyDefinition(id) {

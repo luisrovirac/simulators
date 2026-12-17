@@ -17,3 +17,4 @@ def command(*names, help="", area="Linux / shell", usage=""):
 
 def load_all():
     from . import linux, system, net, kubectl, kubetools, docker, gitcmd, ci, lang, mysql, mongo, redis, rabbit, obs, cloud, training  # noqa
+    from . import aws, platops, iac, openshift, rhel, datatools, devtools  # noqa

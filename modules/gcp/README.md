@@ -16,7 +16,7 @@ Puerto distinto: `PORT=4000 npm start` (PowerShell: `$env:PORT=4000; npm start`)
 ## Qué incluye
 - **Idioma español / inglés** (menú ⋮ de la barra superior o *Configuración*) y **tema oscuro**.
 - **Proyectos**: crear, cambiar (selector de proyectos), editar y cerrar.
-- **35 productos / 87 tipos de recursos** con CRUD completo (crear, listar, ver, editar, borrar), entre ellos:
+- **51 productos / 172 tipos de recursos** con CRUD completo (crear, listar, ver, editar, borrar), entre ellos:
   Compute Engine, GKE, Cloud Run, Cloud Run functions, App Engine, Cloud Storage, Filestore, Cloud SQL, Firestore,
   Spanner, Bigtable, Memorystore, BigQuery, Pub/Sub, Dataflow, Dataproc, Composer, Vertex AI, VPC, Load Balancing,
   Cloud DNS, Cloud NAT, Cloud Armor, Cloud VPN, IAM, cuentas de servicio, Secret Manager, KMS, Security Command Center,
@@ -25,6 +25,25 @@ Puerto distinto: `PORT=4000 npm start` (PowerShell: `$env:PORT=4000; npm start`)
   (PROVISIONING → RUNNING), acciones (iniciar, detener, reiniciar…), campos que no se pueden cambiar tras crear,
   validación de nombres, protección contra eliminación, dependencias (no se puede borrar una red en uso),
   borrado en cascada (bucket → objetos) y estimación de costos mensual.
+- **Ampliación (redes híbridas, GKE avanzado, seguridad, DR, IaC, CI/CD, datos, MLOps, preventa)**:
+  Cloud Router + sesiones BGP, Cloud Interconnect (dedicado / partner con clave de emparejamiento), HA VPN con túneles y
+  pasarelas externas, Network Connectivity Center, Private Service Connect, zonas DNS privadas / reenvío / políticas DNS,
+  Certificate Manager, backend services con Cloud CDN e IAP, **Connectivity Tests** (Network Intelligence Center) que
+  evalúan de verdad firewall, rutas, peering, Cloud NAT y BGP; GKE con grupos de nodos (surge / blue-green, actualizar y
+  revertir), versiones y ventanas de mantenimiento, Network Policies, Gateway API, StorageClass/PVC, Managed Prometheus,
+  Binary Authorization, Backup for GKE, flota con Config Sync y Cloud Service Mesh; condiciones IAM, Workload Identity
+  Federation con proveedores y vinculaciones a cuentas de servicio, IAP, VPC Service Controls, KMS (CMEK, versiones,
+  rotación, destrucción programada, EKM), análisis de vulnerabilidades en Artifact Registry; Backup and DR (bóvedas,
+  planes, recursos protegidos), programaciones de instantáneas, réplicas entre regiones de Cloud SQL, estrategias de DR
+  con evaluación RPO/RTO y simulacros; Infrastructure Manager (Terraform: apply, revisiones, previews), Deployment Manager,
+  Cloud Deploy (canalizaciones, destinos con aprobación, promoción, rollback); Managed Kafka, Redis Cluster / Valkey,
+  AlloyDB, Dataproc Serverless, conexiones BigQuery / BigLake / Iceberg; Gemini, RAG Engine, Vector Search, experimentos
+  y versiones de modelos en Vertex AI; Trace, Error Reporting, Profiler, comprobaciones sintéticas, Ops Agent y reglas
+  de Prometheus.
+- **Calculadora de precios** (`#/pricing`, desde Facturación): añade productos, total mensual / anual, soporte, divisas,
+  ahorro por CUD, previsión de capacidad y coste con crecimiento mensual, importar el proyecto actual, guardar como
+  estimación y exportar CSV / JSON. **Recomendaciones** (`#/recommender`): reglas de coste, seguridad y fiabilidad sobre
+  los recursos del proyecto, con aplicar y descartar.
 - **Código equivalente**: cada formulario muestra el comando `gcloud` y el cuerpo REST equivalentes.
 - **Cloud Shell simulado** (icono de terminal o `Ctrl+``): `gcloud`, `gsutil`, `bq`, `kubectl`. Escribe `help`.
 - **Explorador de registros**, registro de **actividad**, notificaciones, búsqueda global (`/`), facturación y presupuestos.

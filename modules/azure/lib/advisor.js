@@ -320,6 +320,243 @@ const RULES = [
     desc: { es: "Los HDD Standard tienen IOPS y latencia limitadas.", en: "Standard HDDs have limited IOPS and latency." },
     fix: { properties: { diskSku: "Premium_LRS" }, sku: "Premium_LRS" },
   },
+
+  // ---------------- ETAPA 3: contenedores, identidad, datos y DevOps ----------------
+  {
+    id: "aks-defender",
+    category: "Security",
+    impact: "High",
+    control: "container-security",
+    types: ["aks"],
+    check: (r) => !r.properties.defenderForContainers,
+    title: { es: "Habilita Microsoft Defender for Containers", en: "Enable Microsoft Defender for Containers" },
+    desc: {
+      es: "Analiza vulnerabilidades de imágenes (ACR y en ejecución), detecta amenazas en tiempo de ejecución y evalúa la postura del clúster.",
+      en: "Scans image vulnerabilities (ACR and running), detects runtime threats and assesses cluster posture.",
+    },
+    fix: { properties: { defenderForContainers: true } },
+  },
+  {
+    id: "aks-azure-policy",
+    category: "Security",
+    impact: "Medium",
+    control: "container-security",
+    types: ["aks"],
+    check: (r) => !r.properties.azurePolicy,
+    title: { es: "Instala el complemento Azure Policy (Gatekeeper) en AKS", en: "Install the Azure Policy add-on (Gatekeeper) on AKS" },
+    desc: {
+      es: "Permite aplicar las líneas base de seguridad de pods (sin contenedores privilegiados, sin hostPath, imágenes de registros permitidos).",
+      en: "Enforces pod security baselines (no privileged containers, no hostPath, images from allowed registries).",
+    },
+    fix: { properties: { azurePolicy: true } },
+  },
+  {
+    id: "aks-network-policy",
+    category: "Security",
+    impact: "Medium",
+    control: "restrict-network",
+    types: ["aks"],
+    check: (r) => !r.properties.networkPolicy || r.properties.networkPolicy === "none",
+    title: { es: "Define un motor de Network Policies en AKS", en: "Configure a Network Policy engine on AKS" },
+    desc: {
+      es: "Sin motor de directivas de red todos los pods pueden hablar entre sí (movimiento lateral). Usa Azure, Calico o Cilium.",
+      en: "Without a network policy engine every pod can talk to every other pod (lateral movement). Use Azure, Calico or Cilium.",
+    },
+  },
+  {
+    id: "aks-local-accounts",
+    category: "Security",
+    impact: "Medium",
+    control: "identity",
+    types: ["aks"],
+    check: (r) => !!r.properties.entraRbac && !r.properties.disableLocalAccounts,
+    title: { es: "Deshabilita las cuentas locales de AKS", en: "Disable AKS local accounts" },
+    desc: {
+      es: "El kubeconfig de administrador local (clusterAdmin) evita Entra ID y el registro de auditoría por usuario.",
+      en: "The local admin kubeconfig (clusterAdmin) bypasses Entra ID and per-user auditing.",
+    },
+    fix: { properties: { disableLocalAccounts: true } },
+  },
+  {
+    id: "aks-auto-upgrade",
+    category: "OperationalExcellence",
+    impact: "Medium",
+    types: ["aks"],
+    check: (r) => !r.properties.upgradeChannel || r.properties.upgradeChannel === "none",
+    title: { es: "Configura un canal de actualización automática en AKS", en: "Set an automatic upgrade channel on AKS" },
+    desc: {
+      es: "Las versiones de Kubernetes salen de soporte en ~12 meses. Usa patch o stable con una ventana de mantenimiento.",
+      en: "Kubernetes versions fall out of support in ~12 months. Use patch or stable with a maintenance window.",
+    },
+    fix: { properties: { upgradeChannel: "patch" } },
+  },
+  {
+    id: "aks-no-backup",
+    category: "Reliability",
+    impact: "Medium",
+    types: ["aks"],
+    check: (r, ctx) => String(r.tags.env || "").toLowerCase() === "prod" && !ctx.aksBackups.has(r.name.toLowerCase()),
+    title: { es: "Protege el clúster con Backup for AKS", en: "Protect the cluster with Backup for AKS" },
+    desc: {
+      es: "Instala la extensión microsoft.dataprotection.kubernetes y crea una instancia en un almacén de Backup (recursos de Kubernetes y volúmenes persistentes).",
+      en: "Install the microsoft.dataprotection.kubernetes extension and add an instance in a Backup vault (Kubernetes resources and persistent volumes).",
+    },
+  },
+  {
+    id: "aks-wi-without-fic",
+    category: "Security",
+    impact: "High",
+    control: "identity",
+    types: ["aks"],
+    check: (r, ctx) =>
+      !!r.properties.workloadIdentity &&
+      (r.properties.serviceAccounts || []).some(
+        (sa) => sa.identity && !ctx.federatedSubjects.has(`${String(sa.identity).toLowerCase()}|system:serviceaccount:${sa.namespace}:${sa.name}`)
+      ),
+    title: { es: "Workload identity: falta la credencial federada de un ServiceAccount", en: "Workload identity: a ServiceAccount has no federated credential" },
+    desc: {
+      es: "La identidad administrada necesita una credencial federada con sujeto system:serviceaccount:<ns>:<sa> y el emisor OIDC del clúster; sin ella el pod recibe AADSTS70021.",
+      en: "The managed identity needs a federated credential with subject system:serviceaccount:<ns>:<sa> and the cluster OIDC issuer; otherwise the pod gets AADSTS70021.",
+    },
+  },
+  {
+    id: "aro-private",
+    category: "Security",
+    impact: "Medium",
+    control: "restrict-network",
+    types: ["aro"],
+    check: (r) => String(r.tags.env || "").toLowerCase() === "prod" && r.properties.apiVisibility === "Public",
+    title: { es: "Haz privado el servidor de API de OpenShift en producción", en: "Make the OpenShift API server private in production" },
+    desc: { es: "Expón la API solo en la red privada (VPN/ExpressRoute o bastión).", en: "Expose the API only on the private network (VPN/ExpressRoute or bastion)." },
+  },
+  {
+    id: "databricks-public-ip",
+    category: "Security",
+    impact: "Medium",
+    control: "restrict-network",
+    types: ["databricks"],
+    check: (r) => !r.properties.secureClusterConnectivity,
+    title: { es: "Habilita la conectividad segura de clústeres en Databricks", en: "Enable secure cluster connectivity on Databricks" },
+    desc: { es: "Sin SCC los nodos de los clústeres tienen IP pública.", en: "Without SCC cluster nodes get public IPs." },
+    fix: { properties: { secureClusterConnectivity: true } },
+  },
+  {
+    id: "databricks-autoterminate",
+    category: "Cost",
+    impact: "High",
+    types: ["databricks"],
+    check: (r) => (r.properties.clusters || []).some((cl) => Number(cl.autoterminateMin) === 0),
+    title: { es: "Configura la autoterminación de los clústeres de Databricks", en: "Configure auto-termination on Databricks clusters" },
+    desc: {
+      es: "Un clúster all-purpose sin autoterminación consume VM + DBU las 24 h. Usa 30-60 min o jobs/serverless.",
+      en: "An all-purpose cluster without auto-termination burns VM + DBU 24/7. Use 30-60 min or jobs/serverless.",
+    },
+    savings: (r) => r.cost * 0.4,
+  },
+  {
+    id: "appreg-secret-expiry",
+    category: "Security",
+    impact: "High",
+    control: "identity",
+    types: ["appreg"],
+    check: (r) => (r.properties.clientSecrets || []).some((sec) => sec.expires && new Date(sec.expires).getTime() - Date.now() < 30 * 86400000),
+    title: { es: "Rota los secretos de cliente caducados o a punto de caducar", en: "Rotate expired or expiring client secrets" },
+    desc: { es: "Un secreto caducado rompe pipelines y aplicaciones (AADSTS7000222).", en: "An expired secret breaks pipelines and apps (AADSTS7000222)." },
+  },
+  {
+    id: "appreg-prefer-federation",
+    category: "Security",
+    impact: "Medium",
+    control: "identity",
+    types: ["appreg"],
+    check: (r) => (r.properties.clientSecrets || []).length > 0 && !(r.properties.federatedCredentials || []).length,
+    title: { es: "Sustituye los secretos por credenciales federadas (OIDC)", en: "Replace secrets with federated credentials (OIDC)" },
+    desc: {
+      es: "GitHub Actions, Azure DevOps y AKS pueden obtener tokens sin secretos mediante la federación de identidades de carga de trabajo.",
+      en: "GitHub Actions, Azure DevOps and AKS can obtain tokens without secrets using workload identity federation.",
+    },
+  },
+  {
+    id: "devops-sc-secret",
+    category: "Security",
+    impact: "Medium",
+    control: "identity",
+    types: ["devopsorg"],
+    check: (r) => (r.properties.serviceConnections || []).some((sc) => sc.connType === "Azure Resource Manager" && sc.authScheme === "Service principal (secret)"),
+    title: { es: "Convierte las conexiones de servicio ARM a federación de identidades", en: "Convert ARM service connections to workload identity federation" },
+    desc: { es: "Evita secretos de service principal que caducan y pueden filtrarse.", en: "Avoid service principal secrets that expire and can leak." },
+  },
+  {
+    id: "appconfig-local-auth",
+    category: "Security",
+    impact: "Medium",
+    control: "identity",
+    types: ["appconfig", "eventhub", "servicebus"],
+    check: (r) => r.properties.localAuth !== false,
+    title: { es: "Deshabilita la autenticación local (claves de acceso)", en: "Disable local authentication (access keys)" },
+    desc: { es: "Usa Microsoft Entra ID + RBAC (identidad administrada) en lugar de cadenas de conexión.", en: "Use Microsoft Entra ID + RBAC (managed identity) instead of connection strings." },
+    fix: { properties: { localAuth: false } },
+  },
+  {
+    id: "appconfig-plain-secrets",
+    category: "Security",
+    impact: "High",
+    control: "data-protection",
+    types: ["appconfig"],
+    check: (r) =>
+      (r.properties.keyValues || []).some((kv) => /(password|secret|connectionstring|apikey|pwd)/i.test(String(kv.name)) && !String(kv.contentType || "").includes("keyvaultref")),
+    title: { es: "Guarda los secretos como referencias a Key Vault", en: "Store secrets as Key Vault references" },
+    desc: { es: "App Configuration no es un almacén de secretos: usa referencias a Key Vault.", en: "App Configuration is not a secret store: use Key Vault references." },
+  },
+  {
+    id: "sql-entra-only",
+    category: "Security",
+    impact: "Medium",
+    control: "identity",
+    types: ["sql"],
+    check: (r) => !r.properties.entraOnlyAuth,
+    title: { es: "Habilita la autenticación solo con Microsoft Entra en SQL", en: "Enable Microsoft Entra-only authentication on SQL" },
+    desc: { es: "Elimina los inicios de sesión SQL con contraseña; usa identidades administradas y grupos.", en: "Removes password-based SQL logins; use managed identities and groups." },
+  },
+  {
+    id: "sql-no-failover-group",
+    category: "Reliability",
+    impact: "Medium",
+    types: ["sql"],
+    check: (r) => String(r.tags.env || "").toLowerCase() === "prod" && !(r.properties.failoverGroups || []).length,
+    title: { es: "Configura un grupo de conmutación por error para SQL", en: "Configure a failover group for SQL" },
+    desc: { es: "Replica a otra región con un punto de conexión de escucha estable para DR.", en: "Replicates to another region with a stable listener endpoint for DR." },
+  },
+  {
+    id: "mysql-ha",
+    category: "Reliability",
+    impact: "Medium",
+    types: ["mysql"],
+    check: (r) => String(r.tags.env || "").toLowerCase() === "prod" && (r.properties.highAvailability || "Disabled") === "Disabled",
+    title: { es: "Habilita la alta disponibilidad en MySQL de producción", en: "Enable high availability on production MySQL" },
+    desc: { es: "La HA con redundancia de zona mantiene un standby síncrono.", en: "Zone-redundant HA keeps a synchronous standby." },
+    fix: { properties: { highAvailability: "ZoneRedundant" } },
+  },
+  {
+    id: "appinsights-no-tests",
+    category: "OperationalExcellence",
+    impact: "Low",
+    types: ["appinsights"],
+    check: (r) => !(r.properties.availabilityTests || []).length,
+    title: { es: "Añade pruebas de disponibilidad (checks sintéticos)", en: "Add availability tests (synthetic checks)" },
+    desc: { es: "Comprueba el endpoint desde varias regiones y alerta antes que los usuarios.", en: "Probes the endpoint from several regions and alerts before users notice." },
+  },
+  {
+    id: "storage-shared-key",
+    category: "Security",
+    impact: "Low",
+    control: "identity",
+    types: ["storage"],
+    check: (r) => !!r.properties.isHnsEnabled && r.properties.allowSharedKeyAccess !== false,
+    title: { es: "Data Lake: desactiva el acceso por clave compartida", en: "Data Lake: disable shared key access" },
+    desc: { es: "Las ACL POSIX solo se aplican con identidades de Entra; la clave de cuenta las omite.", en: "POSIX ACLs only apply to Entra identities; the account key bypasses them." },
+    fix: { properties: { allowSharedKeyAccess: false } },
+  },
 ];
 
 export const DEFENDER_CONTROLS = [
@@ -328,6 +565,7 @@ export const DEFENDER_CONTROLS = [
   { id: "data-protection", maxScore: 6, name: { es: "Proteger los datos y secretos", en: "Protect data and secrets" } },
   { id: "identity", maxScore: 5, name: { es: "Administrar el acceso y los permisos", en: "Manage access and permissions" } },
   { id: "restrict-network", maxScore: 6, name: { es: "Restringir el acceso de red no autorizado", en: "Restrict unauthorized network access" } },
+  { id: "container-security", maxScore: 5, name: { es: "Proteger los contenedores y Kubernetes", en: "Secure containers and Kubernetes" } },
 ];
 
 const IMPACT_ORDER = { High: 0, Medium: 1, Low: 2 };
@@ -339,7 +577,21 @@ export function computeAdvisor(resources, { alerts = [] } = {}) {
       for (const item of r.properties.backupItems || []) backedUp.add(String(item.name || "").toLowerCase());
     }
   }
+  const aksBackups = new Set();
+  const federatedSubjects = new Set();
+  for (const r of resources) {
+    if (r.type === "Microsoft.DataProtection/backupVaults") {
+      for (const item of r.properties.backupInstances || []) {
+        if (item.datasourceType === "Azure Kubernetes Service") aksBackups.add(String(item.name || "").toLowerCase());
+      }
+    }
+    if (r.type === "Microsoft.ManagedIdentity/userAssignedIdentities") {
+      for (const fc of r.properties.federatedCredentials || []) federatedSubjects.add(`${r.name.toLowerCase()}|${fc.subject}`);
+    }
+  }
   const ctx = {
+    aksBackups,
+    federatedSubjects,
     backedUp,
     alerted: new Set(alerts.map((a) => a.resource_id).filter(Boolean)),
     vmNames: new Set(resources.filter((r) => r.type === "Microsoft.Compute/virtualMachines").map((r) => r.name.toLowerCase())),

@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { fail, guard, logActivity, ok, parseTags, str } from "@/lib/api";
 import { safeProps, safeTags } from "@/lib/catalog";
 import { validateCollections } from "@/lib/catalog-ext";
+import { resourceLookup } from "@/lib/catalog-v3";
 import { QUICKSTART_TEMPLATES, expandTemplate, whatIf } from "@/lib/arm";
 import { checkLocks, enforcePolicies } from "@/lib/governance";
 
@@ -104,6 +105,7 @@ export async function POST(request) {
   const vnets = db
     .prepare("SELECT id, name, properties FROM az_resources WHERE tenant_id = ? AND type = 'Microsoft.Network/virtualNetworks'").all(tid)
     .map((row) => ({ id: row.id, name: row.name, addressSpace: safeProps(row).addressSpace }));
+  const lookup = resourceLookup(db, tid);
   for (const res of expanded.resources) {
     const match = existing.find((e) => e.type === res.type && e.name.toLowerCase() === res.name.toLowerCase());
     if (!match) {
@@ -111,7 +113,7 @@ export async function POST(request) {
       if (dup) problems.push(errorPayload("Conflict", `Resource ${res.name} already exists.`));
     }
     const props = match ? { ...match.properties, ...res.properties } : res.properties;
-    const invalid = validateCollections(res.definition, props, { vnets, selfId: match?.id });
+    const invalid = validateCollections(res.definition, props, { vnets, selfId: match?.id, previous: match?.properties, location: res.location, lookup });
     if (invalid) problems.push(errorPayload("InvalidRequestContent", invalid.message));
     const policy = enforcePolicies(db, tid, match ? { ...target, resourceId: match.id } : target, {
       type: res.type,

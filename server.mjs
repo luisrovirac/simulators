@@ -2,7 +2,7 @@
 //  Plataforma de simuladores - servidor único
 //  - Login común (tabla users) y sesión por cookie firmada.
 //  - Menú lateral + área de trabajo (public/app.html).
-//  - Módulos: Azure (Next.js en /azure), Google Cloud (/gcp + /api/gcp),
+//  - Módulos: Azure (Next.js en /azure), Google Cloud (/gcp + /api/gcp), AWS (/aws + /api/aws),
 //    Terminal DevOps/SRE (Python, /terminal + /api/cmd) y Tests (/tests + /api/tests).
 //  - Mundos desplegados (empresa Tienda ya montada, core/worlds.mjs): Azure desplegado (/azure con el mundo
 //    "tienda"), Google Cloud desplegado (/gcpd + /api/gcpd) y Multicloud (terminal sincronizado con ambos).
@@ -17,12 +17,13 @@ import { createInterface } from 'node:readline';
 import { getDb, DB_PATH, ROOT, nowIso, tableExists, getPref, setPref } from './core/db.mjs';
 import { userFromRequest, publicUser, register, login, createToken, sessionCookie, updateProfile, AuthError, CMD_ROLES } from './core/auth.mjs';
 import { initGcp, handleGcpApi } from './modules/gcp/api.mjs';
+import { initAws, handleAwsApi, awsSummary } from './modules/aws/api.mjs';
 import { tiendaWorldId, existingTiendaWorldId, WORLD_TIENDA } from './core/worlds.mjs';
 
 const PROD = process.argv.includes('--prod') || process.env.NODE_ENV === 'production';
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
-const MODULES = ['inicio', 'glosario', 'glosario-interactivo', 'azure', 'azure-tienda', 'gcp', 'gcp-tienda', 'multicloud', 'terminal', 'tests'];
+const MODULES = ['inicio', 'glosario', 'glosario-interactivo', 'azure', 'azure-tienda', 'gcp', 'gcp-tienda', 'aws', 'multicloud', 'terminal', 'tests'];
 const THEMES = ['light', 'dark', 'system']; // preferencia de tema de la plataforma (user_prefs.theme)
 
 function userPrefs(uid) {
@@ -40,6 +41,10 @@ function syncModuleThemes(uid, applied) {
         .run(id, 'dark', JSON.stringify(applied === 'dark'));
     }
   }
+  if (tableExists('aws_settings')) {
+    db.prepare('INSERT INTO aws_settings(user_id,key,value) VALUES(?,?,?) ON CONFLICT(user_id,key) DO UPDATE SET value=excluded.value')
+      .run(uid, 'dark', JSON.stringify(applied === 'dark'));
+  }
   const row = db.prepare('SELECT ajustes FROM test_state WHERE user_id=?').get(uid);
   let ajustes = {};
   try { ajustes = JSON.parse(row?.ajustes || '{}') || {}; } catch {}
@@ -50,6 +55,7 @@ function syncModuleThemes(uid, applied) {
 
 const db = getDb();
 initGcp(db);
+initAws(db);
 
 // ---------------------------------------------------------------- utilidades HTTP
 const MIME = {
@@ -219,6 +225,11 @@ function summary(user) {
     out.activity.push({ module: 'gcp', ts: a.ts, text: `${a.verb} ${a.type} · ${a.name}${a.project_id && a.type !== 'project' ? ` (${a.project_id})` : ''}`, ok: true });
   }
 
+  // AWS
+  const aws = awsSummary(db, uid);
+  out.modules.aws = { ...aws, activity: undefined };
+  out.activity.push(...aws.activity);
+
   // Terminal
   if (tableExists('cmd_history')) {
     const h = one('SELECT COUNT(*) n, SUM(CASE WHEN rc=0 THEN 1 ELSE 0 END) ok FROM cmd_history WHERE user_id=?', uid);
@@ -317,6 +328,7 @@ const nextReady = startNext();
 // ---------------------------------------------------------------- rutas
 const PUBLIC = path.join(ROOT, 'public');
 const GCP_PUBLIC = path.join(ROOT, 'modules', 'gcp', 'public');
+const AWS_PUBLIC = path.join(ROOT, 'modules', 'aws', 'public');
 const TESTS_DIR = path.join(ROOT, 'modules', 'tests');
 const SIM_HEADERS = ['x-sim-user-id', 'x-sim-username', 'x-sim-display-name', 'x-sim-world'];
 
@@ -394,6 +406,13 @@ async function route(req, res) {
     return handleGcpApi(db, req, res, url, user, body);
   }
   if (p === '/gcp') return redirect(res, '/gcp/');
+  // AWS
+  if (p.startsWith('/api/aws/')) {
+    const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readBody(req) : {};
+    return handleAwsApi(db, req, res, url, user, body);
+  }
+  if (p === '/aws') return redirect(res, '/aws/');
+  if (p.startsWith('/aws/')) return serveFile(res, AWS_PUBLIC, p.slice('/aws/'.length) || 'index.html');
   if (p.startsWith('/gcp/')) return serveFile(res, GCP_PUBLIC, p.slice('/gcp/'.length) || 'index.html');
 
   // Google Cloud desplegado: la misma consola, con su API en /api/gcpd y el mundo del usuario sombra.

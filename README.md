@@ -32,12 +32,28 @@ las áreas) o `node scripts/reset-db.mjs --all` (todo, incluidas las cuentas). C
 | Inicio | `/#/inicio` | nuevo | Resumen y actividad de todas las áreas (`/api/me/summary`) |
 | Azure | `/azure` | simuladorAzure (Next.js) | tablas `az_*` con `tenant_id`: cada usuario tiene su tenant, sembrado al entrar la primera vez; el usuario es `usr-me`, Global Administrator, `<usuario>@contoso.onmicrosoft.com` |
 | Google Cloud | `/gcp/` + `/api/gcp/*` | simuladorGoogleCloude | tablas `gcp_*` con `user_id` |
+| AWS | `/aws/` + `/api/aws/*` | nuevo | tablas `aws_accounts`, `aws_resources`, `aws_activity` (CloudTrail) y `aws_settings` con `user_id`; al entrar se siembra la cuenta `123456789012` (más una cuenta *sandbox* de Organizations) con VPC por defecto en las 20 regiones y Apigee Hybrid sobre EKS en 8 regiones |
 | Comandos | `/terminal` + `/api/cmd/*` | simuladorCommandsPods (Python) | tablas `cmd_*` con `user_id`; el rol (sre/developer/viewer) se elige al registrarse o en *Mi perfil* |
 | Tests | `/tests/` + `/api/tests/*` | testsEntornoServicioNube | `test_state` (sesiones en curso) y `test_attempts` (un registro por test terminado) |
 | Glosario | `/#/glosario` | nuevo | Sin datos: `public/assets/glossary-data.js` (términos, siglas en inglés y español, explicación, ejemplo y relacionados) |
 | Azure desplegado | `/azure` (mundo `tienda`) | simuladorAzure | tablas `az_*` del usuario sombra (ver abajo); sembrado con `modules/azure/lib/seed-tienda.js` |
 | Google Cloud desplegado | `/gcpd/` + `/api/gcpd/*` | simuladorGoogleCloude | tablas `gcp_*` del usuario sombra; sembrado con `seedTienda()` de `modules/gcp/api.mjs` |
 | Multicloud + comandos | `/#/multicloud` | nuevo | Terminal (`/terminal?mc=1`) junto a los dos portales desplegados |
+
+### AWS
+Consola de AWS simulada (`modules/aws`): barra superior con buscador de servicios, selector de región (20 regiones; los servicios
+globales como IAM, S3, Route 53 u Organizations muestran *Global*) y de cuenta (Organizations), favoritos, *Recently visited*,
+migas de pan, tablas con filtro/orden/selección y formularios con coste mensual estimado y el comando equivalente de la AWS CLI.
+42 servicios y 98 tipos de recurso: EC2, Auto Scaling, Lambda, EKS (clústeres, grupos de nodos, complementos, *access entries*,
+Pod Identity, Fargate, actualizaciones de versión una a una con *upgrade insights*), ECR, S3, Backup, RDS/Aurora, ElastiCache,
+DocumentDB, VPC (subredes, tablas de rutas, IGW, NAT, SG, NACL, EIP, endpoints, peering, Transit Gateway, VPN, Flow Logs),
+ELB, Route 53, CloudFront, API Gateway (autorizadores JWT), Direct Connect, IAM (usuarios, grupos, roles con política de confianza
+generada, IRSA con proveedores OIDC, políticas JSON validadas), Cognito, ACM, KMS, Secrets Manager, WAF, Shield, GuardDuty,
+Security Hub, SQS, SNS, EventBridge, Step Functions, Amazon MQ, MSK, OpenSearch, CloudWatch (alarmas, paneles, logs, Synthetics,
+métricas, Logs Insights), Managed Grafana/Prometheus, CloudTrail (historial de eventos real de lo que haces), CloudFormation,
+Systems Manager, Organizations (SCP), CodeBuild, CodePipeline, Budgets, Cost Explorer (con previsión de capacidad) y Pricing Calculator.
+**CloudShell** (icono de terminal) ejecuta `aws` (`--output json|table|text|yaml`, `--query` JMESPath básico), `eksctl` y `kubectl`
+(tras `aws eks update-kubeconfig`) sobre los mismos datos que la consola.
 
 ### Empresa desplegada ("Tienda")
 La empresa de la oferta ya montada: `aks-dev/pre/prod` en `rg-tienda-*` (suscripción `tienda-sub-001`), ACR `tiendaregistry`,
@@ -56,9 +72,9 @@ en Google Cloud. Son los mismos nombres que usa el terminal de Comandos.
 
 ## Tema claro / oscuro
 En el menú lateral, **Tema** cambia entre Claro → Oscuro → Según el sistema; en *Mi perfil → Apariencia* se elige con
-vista previa y se decide si se aplica también en Azure, Google Cloud y Tests (activado por defecto; el terminal siempre es
+vista previa y se decide si se aplica también en Azure, Google Cloud, AWS y Tests (activado por defecto; el terminal siempre es
 oscuro). Se guarda en la cuenta (`user_prefs`: `theme` y `themeSync`) y, para pintar sin parpadeo, también en el
-navegador (`localStorage`). Con la sincronización activa el servidor actualiza `gcp_settings.dark` y
+navegador (`localStorage`). Con la sincronización activa el servidor actualiza `gcp_settings.dark`, `aws_settings.dark` y
 `test_state.ajustes.tema`, la plataforma pone la cookie `theme` de Azure, y las áreas ya abiertas cambian al momento
 mediante `postMessage({ type: 'sim-theme', theme })`.
 
@@ -70,6 +86,8 @@ core/auth.mjs              registro, login (scrypt), cookie de sesión firmada, 
 public/                    login.html, app.html (menú lateral + área de trabajo), terminal.html
 modules/azure/             app Next.js (basePath /azure); recibe el usuario en cabeceras x-sim-* que pone el servidor
 modules/gcp/api.mjs        API de Google Cloud (antes server.js) limitada al usuario; public/ es la consola
+modules/aws/api.mjs        API de AWS (cuentas × regiones, validaciones, acciones, CloudTrail, costes); public/ es la consola
+                           (registry.js: 42 servicios y 98 tipos de recurso; cli.js: AWS CLI, eksctl y kubectl de CloudShell)
 modules/commands/bridge.py proceso Python persistente: ejecuta comandos por usuario y devuelve la salida (JSON por línea)
 modules/tests/             app de tests; guarda el progreso en el servidor (localStorage sólo si se abre como fichero)
 ```

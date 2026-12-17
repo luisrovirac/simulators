@@ -384,6 +384,36 @@ const ICONS = {
     </>
   ),
   move: <path d="M5 9 2 12l3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20" />,
+  flask: <path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3M7.2 15h9.6" />,
+  infinity: <path d="M12 12c-2-2.6-3.6-4-5.5-4a4 4 0 0 0 0 8c1.9 0 3.5-1.4 5.5-4Zm0 0c2 2.6 3.6 4 5.5 4a4 4 0 0 0 0-8c-1.9 0-3.5 1.4-5.5 4Z" />,
+  sliders: (
+    <>
+      <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+      <circle cx="16" cy="6" r="2" />
+      <circle cx="10" cy="12" r="2" />
+      <circle cx="18" cy="18" r="2" />
+    </>
+  ),
+  entra: (
+    <>
+      <path d="M12 2.5 3 13l9 8.5 9-8.5-9-10.5Z" />
+      <path d="M3 13h18M12 2.5v19" />
+    </>
+  ),
+  pulse: <path d="M2.5 12h4l2.5-6 4 12 2.5-6h6" />,
+  databricks: <path d="m12 3 9 5-9 5-9-5 9-5ZM3 12.5l9 5 9-5M3 16.5l9 5 9-5" />,
+  openshift: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.8 9.5 20 14.5M4.5 15.5 19.5 8.5" />
+    </>
+  ),
+  natgw: (
+    <>
+      <rect x="3" y="8" width="8" height="8" rx="1.5" />
+      <path d="M11 12h10M17 8l4 4-4 4M7 8V4M7 20v-4" />
+    </>
+  ),
 };
 
 export function Icon({ name, size = 18, className = "", strokeWidth = 1.5, style }) {
@@ -457,6 +487,8 @@ const TILE_COLORS = {
   identity: "#0078d4",
   management: "#605e5c",
   integration: "#5c2d91",
+  aiml: "#8764b8",
+  devops: "#0078d4",
 };
 
 export function ServiceIcon({ name = "box", color, size = 40, iconSize, className = "" }) {

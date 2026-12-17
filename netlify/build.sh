@@ -13,11 +13,12 @@ ROOT="$(dirname "$HERE")"
 OUT="$HERE/dist"
 
 rm -rf "$OUT"
-mkdir -p "$OUT/gcp" "$OUT/tests"
+mkdir -p "$OUT/gcp" "$OUT/aws" "$OUT/tests"
 
 cp -r "$ROOT/public/." "$OUT/"                     # /, /login, /terminal, /assets/*
 cp "$ROOT/public/app.html" "$OUT/index.html"       # "/" = menú de la plataforma
 cp -r "$ROOT/modules/gcp/public/." "$OUT/gcp/"     # /gcp/*
+cp -r "$ROOT/modules/aws/public/." "$OUT/aws/"     # /aws/*
 cp "$ROOT/modules/tests/index.html" "$OUT/tests/"  # /tests/*
 cp -r "$ROOT/modules/tests/assets" "$OUT/tests/"
 
@@ -31,6 +32,7 @@ cat > "$OUT/_redirects" <<EOF
 /login     /login.html                   200
 /terminal  /terminal.html                200
 /gcp       /gcp/                         301
+/aws       /aws/                         301
 /tests     /tests/                       301
 EOF
 

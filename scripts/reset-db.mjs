@@ -22,7 +22,7 @@ const u = db.prepare('SELECT id FROM users WHERE username=?').get(args[i + 1]);
 if (!u) { console.error('Usuario no encontrado'); process.exit(1); }
 const shadow = db.prepare('SELECT id FROM users WHERE username=?').get(`~tienda~${u.id}`);
 const ids = shadow ? [u.id, shadow.id] : [u.id];
-const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'az\\_%' ESCAPE '\\' OR name LIKE 'gcp\\_%' ESCAPE '\\' OR name LIKE 'cmd\\_%' ESCAPE '\\' OR name LIKE 'test\\_%' ESCAPE '\\')").all().map((r) => r.name);
+const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'az\\_%' ESCAPE '\\' OR name LIKE 'gcp\\_%' ESCAPE '\\' OR name LIKE 'aws\\_%' ESCAPE '\\' OR name LIKE 'cmd\\_%' ESCAPE '\\' OR name LIKE 'test\\_%' ESCAPE '\\')").all().map((r) => r.name);
 db.pragma('foreign_keys = OFF');
 db.transaction(() => {
   for (const t of tables) {

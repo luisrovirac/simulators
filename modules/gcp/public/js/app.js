@@ -1,7 +1,7 @@
 // =====================================================================
 //  Simulador de consola Google Cloud - Aplicación cliente (SPA)
 // =====================================================================
-import { SERVICES, CATEGORIES, TYPES, getType, getService, API_LIST, fieldVisible, refsTo } from './registry.js';
+import { SERVICES, CATEGORIES, TYPES, getType, getService, API_LIST, fieldVisible, refsTo, PRICING, SUPPORT_PLANS, GKE_VERSIONS } from './registry.js';
 import { t, L, setLang, getLang } from './i18n.js';
 import { Shell, buildCommand } from './shell.js';
 import { startIcons } from './iconify.js';
@@ -37,9 +37,9 @@ const resHref = (tp, r) => `${typeHref(tp)}/${r.id}`;
 const curProject = () => state.projects.find((p) => p.id === state.project);
 function hashStr(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
-const OK_ST = ['RUNNING', 'READY', 'RUNNABLE', 'ACTIVE', 'ENABLED', 'SERVING', 'SUCCESS', 'SUCCEEDED', 'OK', 'DONE', 'RESERVED', 'ESTABLISHED', 'VERIFIED', 'PASSING', 'APPROVED', 'SUCCESSFUL', 'SAVED', 'DRAINED'];
-const STOP_ST = ['TERMINATED', 'STOPPED', 'PAUSED', 'DISABLED', 'SUSPENDED', 'CANCELLED', 'INACTIVE', 'MUTED'];
-const ERR_ST = ['FAILED', 'FAILURE', 'DESTROYED', 'ERROR'];
+const OK_ST = ['RUNNING', 'READY', 'RUNNABLE', 'ACTIVE', 'ENABLED', 'SERVING', 'SUCCESS', 'SUCCEEDED', 'OK', 'DONE', 'RESERVED', 'ESTABLISHED', 'VERIFIED', 'PASSING', 'APPROVED', 'SUCCESSFUL', 'SAVED', 'DRAINED', 'PROGRAMMED', 'BOUND', 'SYNCED', 'COMPLETE', 'ACCEPTED', 'REACHABLE', 'APPLIED', 'RESOLVED', 'PASSED', 'PROVISIONED', 'STABLE', 'AVAILABLE', 'ATTACHED'];
+const STOP_ST = ['TERMINATED', 'STOPPED', 'PAUSED', 'DISABLED', 'SUSPENDED', 'CANCELLED', 'INACTIVE', 'MUTED', 'DEACTIVATED', 'ROLLED_BACK', 'ABANDONED', 'DESTROY_SCHEDULED', 'LOCKED', 'PREVIEW', 'ACKNOWLEDGED'];
+const ERR_ST = ['FAILED', 'FAILURE', 'DESTROYED', 'ERROR', 'UNREACHABLE', 'REJECTED', 'DOWN', 'GAPS_FOUND', 'OPEN'];
 function statusHtml(r) {
   if (!r.status) return '';
   if (r.transitioning) return `<span class="st"><span class="spinner"></span>${esc(r.status)}</span>`;
@@ -191,7 +191,7 @@ function setSidenav(svc, activeKey) {
     ${(svc.extraNav || []).map((n) => `<a href="${n.route}" class="${activeKey === n.route ? 'active' : ''}">${ms(n.icon || 'chevron_right')}<span>${esc(L(n.label))}</span></a>`).join('')}
     ${svc.types.map((tp) => `<a href="${typeHref(tp)}" class="${activeKey === tp.key ? 'active' : ''}">${ms(typeIcon(tp))}<span>${esc(L(tp.label))}</span></a>`).join('')}`;
 }
-const TYPE_ICONS = { instances: 'dns', templates: 'content_copy', groups: 'workspaces', disks: 'storage', snapshots: 'photo_camera', images: 'album', clusters: 'hub', workloads: 'widgets', services: 'lan', jobs: 'work_history', functions: 'function', buckets: 'inventory_2', objects: 'description', databases: 'database', users: 'person', backups: 'backup', documents: 'article', indexes: 'format_list_numbered', tables: 'table', queries: 'manage_search', topics: 'campaign', subscriptions: 'inbox', schemas: 'data_object', environments: 'forest', datasets: 'dataset', models: 'model_training', endpoints: 'cloud_sync', workbench: 'code_blocks', pipelines: 'linear_scale', networks: 'lan', subnets: 'device_hub', firewall: 'local_fire_department', routes: 'alt_route', addresses: 'pin_drop', peerings: 'sync_alt', loadbalancers: 'balance', dnszones: 'dns', dnsrecords: 'list_alt', nat: 'swap_horiz', armor: 'security', vpn: 'vpn_lock', policy: 'person_add', serviceaccounts: 'manage_accounts', keys: 'key', roles: 'badge', wif: 'fingerprint', orgpolicies: 'policy', secrets: 'password', versions: 'history', keyrings: 'key_visualizer', findings: 'bug_report', repositories: 'deployed_code', triggers: 'bolt', builds: 'history', queues: 'queue', workflows: 'linear_scale', sinks: 'call_split', metrics: 'insights', alerts: 'notifications_active', channels: 'campaign', uptime: 'timer', dashboards: 'dashboard', slos: 'speed', enabled: 'check_circle', apikeys: 'vpn_key', oauth: 'verified_user', consent: 'fact_check', quotas: 'data_usage', budgets: 'savings', commitments: 'handshake' };
+const TYPE_ICONS = { instances: 'dns', templates: 'content_copy', groups: 'workspaces', disks: 'storage', snapshots: 'photo_camera', images: 'album', clusters: 'hub', workloads: 'widgets', services: 'lan', jobs: 'work_history', functions: 'function', buckets: 'inventory_2', objects: 'description', databases: 'database', users: 'person', backups: 'backup', documents: 'article', indexes: 'format_list_numbered', tables: 'table', queries: 'manage_search', topics: 'campaign', subscriptions: 'inbox', schemas: 'data_object', environments: 'forest', datasets: 'dataset', models: 'model_training', endpoints: 'cloud_sync', workbench: 'code_blocks', pipelines: 'linear_scale', networks: 'lan', subnets: 'device_hub', firewall: 'local_fire_department', routes: 'alt_route', addresses: 'pin_drop', peerings: 'sync_alt', loadbalancers: 'balance', dnszones: 'dns', dnsrecords: 'list_alt', nat: 'swap_horiz', armor: 'security', vpn: 'vpn_lock', policy: 'person_add', serviceaccounts: 'manage_accounts', keys: 'key', roles: 'badge', wif: 'fingerprint', orgpolicies: 'policy', secrets: 'password', versions: 'history', keyrings: 'key_visualizer', findings: 'bug_report', repositories: 'deployed_code', triggers: 'bolt', builds: 'history', queues: 'queue', workflows: 'linear_scale', sinks: 'call_split', metrics: 'insights', alerts: 'notifications_active', channels: 'campaign', uptime: 'timer', dashboards: 'dashboard', slos: 'speed', enabled: 'check_circle', apikeys: 'vpn_key', oauth: 'verified_user', consent: 'fact_check', quotas: 'data_usage', budgets: 'savings', commitments: 'handshake', estimates: 'receipt_long', resourcepolicies: 'schedule', nodepools: 'view_in_ar', gateways: 'router', netpolicies: 'shield', storageclasses: 'storage', pvcs: 'inventory', podmonitorings: 'monitoring', connections: 'cloud_sync', batches: 'work_history', genai: 'auto_awesome', ragcorpora: 'local_library', vectorindexes: 'hive', indexendpoints: 'cloud_sync', experiments: 'insights', psc: 'vpn_lock', serviceattachments: 'call_split', dnspolicies: 'policy', healthchecks: 'check_circle', backendservices: 'balance', backendbuckets: 'inventory_2', sslcerts: 'verified_user', wifproviders: 'fingerprint', sabindings: 'person_add', ekm: 'key', muteconfigs: 'notifications_off', notifications: 'notifications', workerpools: 'build', synthetics: 'timer', opsagents: 'monitoring', promrules: 'checklist', routers: 'router', interconnects: 'swap_horiz', attachments: 'alt_route', peergateways: 'device_hub', vpntunnels: 'vpn_lock', bgppeers: 'sync_alt', hubs: 'hub', spokes: 'device_hub', pbr: 'alt_route', conntests: 'travel_explore', certificates: 'verified_user', maps: 'account_tree', mapentries: 'list_alt', dnsauths: 'fact_check', plans: 'checklist', restoreplans: 'settings_backup_restore', restores: 'restart_alt', memberships: 'workspaces', configsync: 'sync_alt', mesh: 'hub', attestors: 'verified_user', resources: 'lock', bindings: 'person_add', perimeters: 'security', levels: 'admin_panel_settings', vaults: 'lock', associations: 'shield', drplans: 'settings_backup_restore', deployments: 'account_tree', revisions: 'history', previews: 'visibility', targets: 'dns', releases: 'deployed_code', rollouts: 'rocket_launch', consumergroups: 'forum', traces: 'linear_scale', profiles: 'speed', valkey: 'bolt' };
 const typeIcon = (tp) => TYPE_ICONS[tp.id] || 'chevron_right';
 
 // ---------------------------------------------------------------- Búsqueda
@@ -280,6 +280,8 @@ async function route(parts, query, seq) {
     case 'settings': setSidenav(null); return viewSettings();
     case 'logs': setSidenav(getService('logging'), '#/logs'); return viewLogs(query);
     case 'billing': setSidenav(getService('billing'), '#/billing'); return viewBilling();
+    case 'pricing': setSidenav(getService('billing'), '#/pricing'); return viewPricing();
+    case 'recommender': setSidenav(getService('billing'), '#/recommender'); return viewRecommender();
     case 'apis':
       setSidenav(getService('apis'), '#/apis/library');
       return b === 'api' ? viewApiDetail(c) : viewLibrary(query);
@@ -868,6 +870,246 @@ async function viewBilling() {
     </tbody></table></div></div>`;
 }
 
+// ---------------------------------------------------------------- Vista: calculadora de precios (preventa)
+const tr = (en, es) => (getLang() === 'es' ? es : en);
+const FX = { USD: 1, EUR: 0.92, GBP: 0.79, MXN: 17.5, COP: 4000, BRL: 5.4 };
+const CUSTOM_PRODUCT = { id: 'custom', icon: 'edit', label: { en: 'Custom line / imported cost', es: 'Línea personalizada / coste importado' }, fields: [], price: (d) => Number(d.monthly) || 0 };
+const calcProducts = () => [...PRICING, CUSTOM_PRODUCT];
+const calcProduct = (id) => calcProducts().find((p) => p.id === id) || CUSTOM_PRODUCT;
+function calcState() {
+  if (!state.calc) {
+    const saved = state.settings.calc;
+    state.calc = saved && Array.isArray(saved.items) ? { growth: 0, months: 12, support: 'basic', currency: 'USD', name: '', customer: '', ...saved } : { items: [], currency: 'USD', support: 'basic', growth: 5, months: 12, name: '', customer: '', product: 'compute' };
+    state.calc.product = state.calc.product || 'compute';
+  }
+  return state.calc;
+}
+let calcSaveTimer = null;
+function calcPersist() {
+  clearTimeout(calcSaveTimer);
+  const c = calcState();
+  calcSaveTimer = setTimeout(() => API.put('/settings', { calc: { ...c, product: c.product } }).then(() => { state.settings.calc = c; }).catch(() => {}), 400);
+}
+function itemPrice(it) { try { return Math.max(0, Number(calcProduct(it.product).price(it.data || {})) || 0); } catch { return 0; } }
+function calcTotals(c) {
+  const sub = c.items.reduce((s, it) => s + itemPrice(it), 0);
+  const plan = SUPPORT_PLANS.find((p) => p.id === c.support) || SUPPORT_PLANS[0];
+  const support = sub > 0 ? plan.price(sub) : 0;
+  return { sub, support, total: sub + support };
+}
+const cmoney = (usd, c) => money(usd * (FX[c.currency] || 1), c.currency);
+function itemSummary(it) {
+  const p = calcProduct(it.product);
+  if (p === CUSTOM_PRODUCT) return it.data.description || '';
+  return p.fields.filter((f) => fieldVisible(f, it.data) && it.data[f.id] !== undefined && it.data[f.id] !== '' && it.data[f.id] !== false).slice(0, 6)
+    .map((f) => `${L(f.label)}: ${Array.isArray(it.data[f.id]) ? it.data[f.id].join(', ') : it.data[f.id] === true ? '✓' : it.data[f.id]}`).join(' · ');
+}
+function calcFieldsHtml(c) {
+  const p = calcProduct(c.product);
+  if (p === CUSTOM_PRODUCT) return `<div class="field"><label class="fl">${esc(tr('Description', 'Descripción'))}</label><input type="text" name="description" value=""></div><div class="field"><label class="fl">${esc(tr('Monthly cost (USD)', 'Coste mensual (USD)'))}</label><input type="number" name="monthly" value="100" min="0" step="any"></div>`;
+  return p.fields.map((f) => fieldHtml(f, f.def, null, {})).join('');
+}
+function calcReadForm(form, productId) {
+  const p = calcProduct(productId);
+  if (p === CUSTOM_PRODUCT) return { description: form.elements.description?.value || '', monthly: Number(form.elements.monthly?.value) || 0 };
+  const { data } = collectForm(form, { fields: p.fields });
+  for (const f of p.fields) if (!fieldVisible(f, data)) delete data[f.id];
+  return data;
+}
+async function viewPricing() {
+  const c = calcState();
+  const { sub, support, total } = calcTotals(c);
+  const saved = await API.get(`${P()}/resources?type=billing.estimates`).catch(() => []);
+  const byCat = {};
+  for (const it of c.items) byCat[it.product] = (byCat[it.product] || 0) + itemPrice(it);
+  const months = Math.max(1, Math.min(60, Number(c.months) || 12));
+  const g = (Number(c.growth) || 0) / 100;
+  const forecast = Array.from({ length: months }, (_, i) => total * (1 + g) ** i);
+  const maxF = Math.max(...forecast, 1);
+  const cud1 = c.items.filter((it) => ['compute', 'gke'].includes(it.product) && !/CUD/.test(it.data.model || '')).reduce((s, it) => s + itemPrice(it), 0);
+  return `<div class="page" id="calc-page"><div class="page-head"><h1>${ms('payments')} ${esc(tr('Pricing calculator', 'Calculadora de precios'))}</h1>
+      <span class="muted small">${esc(tr('List prices (approximate, simulated). Use it to size, compare and justify an RFP proposal.', 'Precios de lista aproximados (simulados). Úsala para dimensionar, comparar y justificar una propuesta de RFP.'))}</span></div>
+    <div class="toolbar" style="flex-wrap:wrap;gap:8px;margin-bottom:16px">
+      <input id="calc-name" type="text" placeholder="${esc(tr('Estimate name', 'Nombre de la estimación'))}" value="${esc(c.name)}" style="min-width:220px">
+      <input id="calc-customer" type="text" placeholder="${esc(tr('Customer / opportunity', 'Cliente / oportunidad'))}" value="${esc(c.customer)}" style="min-width:200px">
+      <select id="calc-currency">${Object.keys(FX).map((x) => `<option ${x === c.currency ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      <select id="calc-support">${SUPPORT_PLANS.map((s) => `<option value="${s.id}" ${s.id === c.support ? 'selected' : ''}>${esc(L(s.label))}</option>`).join('')}</select>
+      <button class="btn" data-act="calc-import">${ms('download')}${esc(tr('Import current project', 'Importar proyecto actual'))}</button>
+      <button class="btn primary" data-act="calc-save" ${c.items.length ? '' : 'disabled'}>${ms('done')}${esc(tr('Save estimate', 'Guardar estimación'))}</button>
+      <button class="btn" data-act="calc-export" data-arg="csv" ${c.items.length ? '' : 'disabled'}>${ms('description')}CSV</button>
+      <button class="btn" data-act="calc-export" data-arg="json" ${c.items.length ? '' : 'disabled'}>${ms('data_object')}JSON</button>
+      <button class="btn" data-act="calc-clear" ${c.items.length ? '' : 'disabled'}>${ms('delete')}${esc(tr('Clear', 'Vaciar'))}</button>
+    </div>
+    <div style="display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:24px;align-items:start">
+      <form class="card" id="calc-form" style="padding:16px" onsubmit="return false">
+        <div class="section-title" style="margin-top:0">${esc(tr('Add a product', 'Añadir un producto'))}</div>
+        <div class="field"><label class="fl">${esc(tr('Product', 'Producto'))}</label><select id="calc-product">${calcProducts().map((p) => `<option value="${p.id}" ${p.id === c.product ? 'selected' : ''}>${esc(L(p.label))}</option>`).join('')}</select></div>
+        <div class="field"><label class="fl">${esc(tr('Line label (optional)', 'Etiqueta de la línea (opcional)'))}</label><input type="text" name="__label" placeholder="${esc(tr('e.g. Web tier prod', 'ej. Capa web prod'))}"></div>
+        <div id="calc-fields">${calcFieldsHtml(c)}</div>
+        <div class="est-box" style="margin:12px 0"><div class="muted small">${esc(tr('This line', 'Esta línea'))}</div><div class="big-num" id="calc-line">${cmoney(0, c)}</div></div>
+        <button type="button" class="btn primary" data-act="calc-add">${ms('add')}${esc(tr('Add to estimate', 'Añadir a la estimación'))}</button>
+      </form>
+      <div>
+        <div class="grid-cards" style="margin-bottom:16px">
+          <div class="dcard"><div class="dh">${ms('payments')}${esc(tr('Monthly total', 'Total mensual'))}</div><div class="db"><div class="big-num">${cmoney(total, c)}</div><div class="small muted">${esc(tr('Products', 'Productos'))} ${cmoney(sub, c)} · ${esc(tr('Support', 'Soporte'))} ${cmoney(support, c)}</div></div></div>
+          <div class="dcard"><div class="dh">${ms('schedule')}${esc(tr('Annual (12 months)', 'Anual (12 meses)'))}</div><div class="db"><div class="big-num">${cmoney(total * 12, c)}</div><div class="small muted">${esc(tr('3 years', '3 años'))}: ${cmoney(total * 36, c)}</div></div></div>
+          <div class="dcard"><div class="dh">${ms('savings')}${esc(tr('Committed use discounts', 'Descuentos por compromiso (CUD)'))}</div><div class="db"><div class="small">${esc(tr('On-demand compute in this estimate', 'Cómputo bajo demanda en esta estimación'))}: <b>${cmoney(cud1, c)}</b></div><div class="small">${esc(tr('1-year CUD saves ~37%', 'CUD de 1 año ahorra ~37 %'))}: <b>${cmoney(cud1 * 0.37, c)}</b>/${esc(tr('mo', 'mes'))}</div><div class="small">${esc(tr('3-year CUD saves ~55%', 'CUD de 3 años ahorra ~55 %'))}: <b>${cmoney(cud1 * 0.55, c)}</b>/${esc(tr('mo', 'mes'))}</div></div></div>
+        </div>
+        <div class="table-wrap"><table class="data"><thead><tr><th class="nosort">${esc(tr('Product', 'Producto'))}</th><th class="nosort">${esc(tr('Configuration', 'Configuración'))}</th><th class="nosort" style="text-align:right">${esc(tr('Monthly', 'Mensual'))}</th><th class="nosort" style="width:90px"></th></tr></thead><tbody>
+          ${c.items.map((it, i) => { const p = calcProduct(it.product); return `<tr><td>${ms(p.icon, 'sm')} ${esc(it.label || L(p.label))}<div class="small muted">${esc(it.label ? L(p.label) : '')}</div></td><td class="small">${esc(itemSummary(it))}</td><td style="text-align:right">${cmoney(itemPrice(it), c)}</td><td><button class="icon-btn" data-act="calc-dup" data-arg="${i}" title="${esc(tr('Duplicate', 'Duplicar'))}">${ms('content_copy', 'sm')}</button><button class="icon-btn" data-act="calc-del" data-arg="${i}" title="${esc(t('delete'))}">${ms('delete', 'sm')}</button></td></tr>`; }).join('') || `<tr><td class="empty" colspan="4">${esc(tr('Add products on the left or import the resources of the current project.', 'Añade productos a la izquierda o importa los recursos del proyecto actual.'))}</td></tr>`}
+          ${c.items.length ? `<tr><td colspan="2">${esc(tr('Support', 'Soporte'))}: ${esc(L((SUPPORT_PLANS.find((s) => s.id === c.support) || SUPPORT_PLANS[0]).label))}</td><td style="text-align:right">${cmoney(support, c)}</td><td></td></tr><tr><td colspan="2"><b>${esc(t('total'))}</b></td><td style="text-align:right"><b>${cmoney(total, c)}</b></td><td></td></tr>` : ''}
+        </tbody></table></div>
+        ${c.items.length ? `<div class="section-title">${esc(tr('Cost by product', 'Coste por producto'))}</div>
+        <div class="table-wrap"><table class="data"><tbody>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([id, v]) => `<tr><td style="width:40%">${ms(calcProduct(id).icon, 'sm')} ${esc(L(calcProduct(id).label))}</td><td style="width:20%">${cmoney(v, c)} <span class="muted small">(${sub ? Math.round((v / sub) * 100) : 0}%)</span></td><td><div class="bar"><div style="width:${sub ? (v / sub) * 100 : 0}%"></div></div></td></tr>`).join('')}</tbody></table></div>
+        <div class="section-title">${esc(tr('Capacity and cost forecast', 'Previsión de capacidad y coste'))}</div>
+        <div class="toolbar" style="gap:12px;margin-bottom:8px"><label class="small">${esc(tr('Monthly growth (%)', 'Crecimiento mensual (%)'))} <input id="calc-growth" type="number" step="any" value="${esc(c.growth)}" style="width:80px"></label><label class="small">${esc(tr('Months', 'Meses'))} <input id="calc-months" type="number" min="1" max="60" value="${esc(months)}" style="width:70px"></label>
+          <span class="small muted">${esc(tr('Accumulated', 'Acumulado'))}: <b>${cmoney(forecast.reduce((a, b) => a + b, 0), c)}</b> · ${esc(tr('last month', 'último mes'))}: <b>${cmoney(forecast[forecast.length - 1], c)}</b> (x${(forecast[forecast.length - 1] / (total || 1)).toFixed(2)} ${esc(tr('capacity', 'capacidad'))})</span></div>
+        <div style="display:flex;align-items:flex-end;gap:3px;height:140px;padding:8px;border:1px solid var(--border);border-radius:8px">${forecast.map((v, i) => `<div title="${esc(tr('Month', 'Mes'))} ${i + 1}: ${esc(cmoney(v, c))}" style="flex:1;background:var(--blue);opacity:.85;height:${Math.max(2, (v / maxF) * 120)}px;border-radius:2px 2px 0 0"></div>`).join('')}</div>` : ''}
+        <div class="section-title">${esc(tr('Saved estimates in this project', 'Estimaciones guardadas en este proyecto'))}</div>
+        <div class="table-wrap"><table class="data"><tbody>${saved.map((s) => `<tr><td><a href="${resHref(getType('billing.estimates'), s)}">${esc(s.name)}</a></td><td class="small">${esc(s.data.customer || '')}</td><td>${money(s.data.monthly_total || 0, s.data.currency || 'USD')}</td><td><button class="btn" data-act="calc-load" data-arg="${s.id}">${ms('arrow_upward')}${esc(tr('Load', 'Cargar'))}</button></td></tr>`).join('') || `<tr><td class="empty">${esc(t('no_rows'))}</td></tr>`}</tbody></table></div>
+      </div>
+    </div></div>`;
+}
+function wireCalc() {
+  const c = calcState();
+  const form = $('#calc-form');
+  const preview = () => {
+    const data = calcReadForm(form, c.product);
+    const p = calcProduct(c.product);
+    for (const f of p.fields) { const w = $(`.field[data-fid="${f.id}"]`, form); if (w) w.classList.toggle('hidden', !fieldVisible(f, data)); }
+    $('#calc-line').textContent = cmoney(itemPrice({ product: c.product, data }), c);
+  };
+  form.addEventListener('input', preview); form.addEventListener('change', preview); preview();
+  $('#calc-product').addEventListener('change', (e) => { c.product = e.target.value; $('#calc-fields').innerHTML = calcFieldsHtml(c); preview(); calcPersist(); });
+  const bind = (sel, key, num = false, re = true) => { const el = $(sel); if (el) el.addEventListener('change', () => { c[key] = num ? Number(el.value) || 0 : el.value; calcPersist(); if (re) rerender(); }); };
+  bind('#calc-currency', 'currency'); bind('#calc-support', 'support'); bind('#calc-growth', 'growth', true); bind('#calc-months', 'months', true);
+  bind('#calc-name', 'name', false, false); bind('#calc-customer', 'customer', false, false);
+}
+function download(name, text, mime) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+  a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+async function calcAction(act, arg) {
+  const c = calcState();
+  const fx = FX[c.currency] || 1;
+  if (act === 'calc-add') {
+    const form = $('#calc-form');
+    const data = calcReadForm(form, c.product);
+    c.items.push({ product: c.product, label: form.elements.__label?.value.trim() || '', data });
+    toast(tr('Added to the estimate', 'Añadido a la estimación'));
+  } else if (act === 'calc-del') c.items.splice(Number(arg), 1);
+  else if (act === 'calc-dup') c.items.splice(Number(arg) + 1, 0, JSON.parse(JSON.stringify(c.items[Number(arg)])));
+  else if (act === 'calc-clear') { if (!(await confirmDialog({ title: tr('Clear estimate', 'Vaciar estimación'), msg: esc(tr('Remove all lines from the estimate?', '¿Quitar todas las líneas de la estimación?')), okText: tr('Clear', 'Vaciar') }))) return; c.items = []; }
+  else if (act === 'calc-import') {
+    const cost = (await API.get(`${P()}/summary`).catch(() => state.summary))?.cost || state.summary.cost;
+    let n = 0;
+    for (const [svc, v] of Object.entries(cost)) if (v > 0) { c.items.push({ product: 'custom', label: `${L(getService(svc)?.label || { en: svc })} (${state.project})`, data: { description: tr('Imported from the simulated resources of the project', 'Importado de los recursos simulados del proyecto'), monthly: Math.round(v * 100) / 100 } }); n++; }
+    toast(n ? tr(`${n} lines imported`, `${n} líneas importadas`) : tr('The project has no billable resources', 'El proyecto no tiene recursos facturables'));
+  } else if (act === 'calc-export') {
+    const rows = c.items.map((it) => ({ product: L(calcProduct(it.product).label), label: it.label, configuration: itemSummary(it), monthly: +(itemPrice(it) * fx).toFixed(2) }));
+    const { support, total } = calcTotals(c);
+    const fname = (c.name || 'estimate').replace(/[^\w.-]+/g, '_');
+    if (arg === 'json') download(`${fname}.json`, JSON.stringify({ name: c.name, customer: c.customer, currency: c.currency, support_plan: c.support, items: rows, support: +(support * fx).toFixed(2), monthly_total: +(total * fx).toFixed(2), annual_total: +(total * 12 * fx).toFixed(2), generated: new Date().toISOString(), note: 'Simulated list prices' }, null, 2), 'application/json');
+    else {
+      const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+      download(`${fname}.csv`, [['Product', 'Label', 'Configuration', `Monthly (${c.currency})`].map(q).join(','), ...rows.map((r) => [r.product, r.label, r.configuration, r.monthly].map(q).join(',')), ['Support', '', c.support, (support * fx).toFixed(2)].map(q).join(','), ['TOTAL', '', '', (total * fx).toFixed(2)].map(q).join(',')].join('\n'), 'text/csv');
+    }
+    return;
+  } else if (act === 'calc-save') {
+    const name = (c.name || '').trim() || `${tr('Estimate', 'Estimación')} ${new Date().toISOString().slice(0, 10)}`;
+    const { total } = calcTotals(c);
+    const payload = { customer: c.customer || '', currency: c.currency, monthly_total: Math.round(total * fx * 100) / 100, items: JSON.stringify({ support: c.support, growth: c.growth, months: c.months, items: c.items }, null, 2), assumptions: tr(`Support plan: ${c.support}. Monthly growth ${c.growth}% over ${c.months} months. Approximate list prices.`, `Plan de soporte: ${c.support}. Crecimiento mensual ${c.growth} % durante ${c.months} meses. Precios de lista aproximados.`) };
+    try {
+      const ex = (await API.get(`${P()}/resources?type=billing.estimates`)).find((x) => x.name === name);
+      if (ex) await API.put(`${P()}/resources/${ex.id}`, { data: payload }); else await API.post(`${P()}/resources`, { type: 'billing.estimates', name, data: payload });
+      toast(t('updated_ok', name));
+    } catch (e) { toast(e.message, { err: true }); return; }
+  } else if (act === 'calc-load') {
+    const r = await API.get(`${P()}/resources/${arg}`);
+    let j = {}; try { j = JSON.parse(r.data.items || '{}'); } catch { j = {}; }
+    const items = Array.isArray(j) ? j : j.items || [];
+    Object.assign(c, { name: r.name, customer: r.data.customer || '', currency: r.data.currency || 'USD', support: j.support || c.support, growth: j.growth ?? c.growth, months: j.months ?? c.months, items });
+    toast(tr(`Estimate ${r.name} loaded`, `Estimación ${r.name} cargada`));
+  }
+  calcPersist();
+  rerender();
+}
+
+// ---------------------------------------------------------------- Vista: recomendaciones (Recommender / Active Assist)
+const SMALLER = { 'e2-standard-8': 'e2-standard-4', 'e2-standard-4': 'e2-standard-2', 'e2-standard-2': 'e2-medium', 'n2-standard-8': 'n2-standard-4', 'n2-standard-4': 'n2-standard-2', 'e2-highmem-4': 'e2-highmem-2', 'c3-standard-8': 'c3-standard-4' };
+function buildRecs(all) {
+  const by = (type) => all.filter((r) => r.type === type);
+  const est = (r) => { const tp = getType(r.type); try { return Number(tp?.estimate?.(r.data)) || 0; } catch { return 0; } };
+  const recs = [];
+  const add = (r, rule, category, severity, title, detail, opts = {}) => recs.push({ id: `${rule}:${r ? r.id : 'project'}`, rule, category, severity, res: r, title, detail, ...opts });
+  for (const vm of by('compute.instances').filter((x) => x.status === 'RUNNING')) {
+    const util = hashStr(vm.name) % 40; // CPU media simulada de 30 días (0-39 %)
+    if (util < 4) add(vm, 'idle-vm', 'cost', 'high', tr(`Stop idle VM ${vm.name}`, `Detener la VM inactiva ${vm.name}`), tr(`Average CPU ${util}% during the last 30 days. Stop or delete it (snapshot first).`, `CPU media ${util} % en los últimos 30 días. Detenla o elimínala (haz antes una instantánea).`), { saving: est(vm) * 0.92, fix: { kind: 'action', action: 'stop' } });
+    else if (util < 15 && SMALLER[vm.data.machine_type]) add(vm, 'rightsize-vm', 'cost', 'medium', tr(`Resize ${vm.name}: ${vm.data.machine_type} → ${SMALLER[vm.data.machine_type]}`, `Redimensionar ${vm.name}: ${vm.data.machine_type} → ${SMALLER[vm.data.machine_type]}`), tr(`Average CPU ${util}%, memory peak 38%. Machine type recommendation (rightsizing).`, `CPU media ${util} %, pico de memoria 38 %. Recomendación de tipo de máquina (rightsizing).`), { saving: est(vm) / 2, fix: { kind: 'put', data: { machine_type: SMALLER[vm.data.machine_type] } } });
+    if (!vm.data.ops_agent) add(vm, 'ops-agent', 'reliability', 'low', tr(`Install the Ops Agent on ${vm.name}`, `Instalar el Agente de operaciones en ${vm.name}`), tr('Without the agent there are no memory, disk or application metrics/logs.', 'Sin el agente no hay métricas ni registros de memoria, disco o aplicaciones.'), { fix: { kind: 'put', data: { ops_agent: true } } });
+  }
+  for (const d of by('compute.disks').filter((x) => !x.data.attached_to)) add(d, 'idle-disk', 'cost', 'medium', tr(`Delete unattached disk ${d.name}`, `Eliminar el disco sin adjuntar ${d.name}`), tr('The disk is not attached to any VM. Create a snapshot and delete it.', 'El disco no está conectado a ninguna VM. Crea una instantánea y elimínalo.'), { saving: est(d), fix: { kind: 'delete' } });
+  for (const d of by('compute.disks').filter((x) => x.data.attached_to && !x.data.snapshot_schedule)) add(d, 'disk-schedule', 'reliability', 'medium', tr(`Add a snapshot schedule to ${d.name}`, `Añadir una programación de instantáneas a ${d.name}`), tr('The disk has no scheduled backups (RPO undefined).', 'El disco no tiene copias programadas (RPO indefinido).'), { link: '#/s/compute/resourcepolicies/create' });
+  for (const a of by('vpc.addresses').filter((x) => !x.data.attached_to && x.data.address_type === 'External')) add(a, 'idle-ip', 'cost', 'low', tr(`Release unused IP ${a.name}`, `Liberar la IP sin usar ${a.name}`), tr('Reserved external IPs not in use are billed.', 'Las IP externas reservadas y sin uso se facturan.'), { saving: 7.3, fix: { kind: 'delete' } });
+  for (const f of by('vpc.firewall').filter((x) => !x.data.disabled && x.data.direction === 'INGRESS' && x.data.action === 'allow' && (x.data.source_ranges || []).includes('0.0.0.0/0') && (x.data.protocols_ports || []).some((p) => /^(all|tcp(:.*\b(22|3389)\b)?)$/i.test(String(p)) || /tcp:(22|3389)$/.test(String(p))))) add(f, 'open-admin-ports', 'security', 'high', tr(`Firewall rule ${f.name} exposes SSH/RDP to the internet`, `La regla ${f.name} expone SSH/RDP a internet`), tr('Restrict the source to the IAP range 35.235.240.0/20 and use IAP TCP forwarding.', 'Restringe el origen al rango de IAP 35.235.240.0/20 y usa el reenvío TCP de IAP.'), { fix: { kind: 'put', data: { source_ranges: ['35.235.240.0/20'] } } });
+  for (const p of by('iam.policy').filter((x) => (x.data.roles || []).some((r) => ['roles/owner', 'roles/editor'].includes(r)) && x.data.principal_type === 'serviceAccount')) add(p, 'sa-primitive-role', 'security', 'high', tr(`Service account ${p.name} has a basic role`, `La cuenta de servicio ${p.name} tiene un rol básico`), tr('Replace roles/owner or roles/editor with predefined roles (least privilege). IAM Recommender: 95% of permissions unused in 90 days.', 'Sustituye roles/owner o roles/editor por roles predefinidos (mínimo privilegio). IAM Recommender: 95 % de permisos sin usar en 90 días.'), { fix: { kind: 'put', data: { roles: (p.data.roles || []).filter((r) => !['roles/owner', 'roles/editor'].includes(r)).concat(['roles/viewer']) } } });
+  for (const k of by('iam.keys').filter((x) => x.status === 'ENABLED')) add(k, 'sa-key', 'security', 'medium', tr(`User-managed key ${k.name} (${k.data.service_account})`, `Clave administrada por el usuario ${k.name} (${k.data.service_account})`), tr('Long-lived keys are a leak risk: use Workload Identity Federation or attached service accounts and disable the key.', 'Las claves de larga duración son un riesgo de filtración: usa Workload Identity Federation o cuentas adjuntas y desactiva la clave.'), { fix: { kind: 'action', action: 'disable' } });
+  for (const s of by('sql.instances').filter((x) => !x.data.master_instance)) {
+    if (!s.data.backups) add(s, 'sql-backups', 'reliability', 'high', tr(`Enable automated backups on ${s.name}`, `Activar copias automáticas en ${s.name}`), tr('Without backups or PITR the RPO is unbounded.', 'Sin copias ni PITR el RPO no está acotado.'), { fix: { kind: 'put', data: { backups: true, pitr: true } } });
+    if (s.data.availability_type !== 'Regional (high availability)' && !/regional/i.test(s.data.availability_type || '')) add(s, 'sql-ha', 'reliability', 'medium', tr(`Make ${s.name} highly available`, `Configurar alta disponibilidad en ${s.name}`), tr('A zonal instance has no automatic failover (SLA 99.95% requires regional HA).', 'Una instancia zonal no tiene conmutación automática (el SLA del 99,95 % requiere HA regional).'), { cost: est(s), link: resHref(getType('sql.instances'), s) });
+  }
+  for (const c of by('gke.clusters')) {
+    if (GKE_VERSIONS.indexOf(c.data.version) > 2) add(c, 'gke-version', 'reliability', 'medium', tr(`Upgrade GKE cluster ${c.name} (${c.data.version})`, `Actualizar el clúster ${c.name} (${c.data.version})`), tr('The version is close to end of standard support. Upgrade the control plane and then the node pools (surge or blue/green).', 'La versión está cerca del fin del soporte estándar. Actualiza el plano de control y luego los grupos de nodos (surge o blue/green).'), { fix: { kind: 'action', action: 'upgrade' } });
+    if (!by('gkebackup.plans').some((p) => p.data.cluster === c.name)) add(c, 'gke-backup', 'reliability', 'medium', tr(`No Backup for GKE plan for ${c.name}`, `El clúster ${c.name} no tiene plan de Backup for GKE`), tr('Persistent volumes and manifests cannot be restored after a disaster or a bad change.', 'No se pueden restaurar volúmenes ni manifiestos tras un desastre o un cambio erróneo.'), { link: '#/s/gkebackup/plans/create' });
+    if (!c.data.binauthz || c.data.binauthz === 'DISABLED') add(c, 'gke-binauthz', 'security', 'low', tr(`Enforce Binary Authorization on ${c.name}`, `Aplicar Autorización binaria en ${c.name}`), tr('Only signed images built by your pipeline should run in production.', 'En producción solo deberían ejecutarse imágenes firmadas por tu pipeline.'), { fix: { kind: 'put', data: { binauthz: 'PROJECT_SINGLETON_POLICY_ENFORCE' } } });
+  }
+  for (const b of by('storage.buckets')) {
+    if (!b.data.public_access_prevention) add(b, 'bucket-pap', 'security', 'high', tr(`Enforce public access prevention on ${b.name}`, `Aplicar prevención de acceso público en ${b.name}`), tr('Prevents the bucket from ever being exposed via allUsers.', 'Evita que el bucket se exponga mediante allUsers.'), { fix: { kind: 'put', data: { public_access_prevention: true } } });
+    if (!(b.data.lifecycle_rules || []).length && b.data.storage_class === 'STANDARD') add(b, 'bucket-lifecycle', 'cost', 'low', tr(`Add lifecycle rules to ${b.name}`, `Añadir reglas de ciclo de vida a ${b.name}`), tr('Move objects to Nearline after 30 days and Coldline after 90 (or enable Autoclass).', 'Mueve objetos a Nearline a los 30 días y a Coldline a los 90 (o activa Autoclass).'), { saving: est(b) * 0.35, fix: { kind: 'put', data: { lifecycle_rules: ['SetStorageClass NEARLINE age>30', 'SetStorageClass COLDLINE age>90'] } } });
+  }
+  for (const k of by('kms.keys').filter((x) => /Never/.test(x.data.rotation_period || '') && x.data.purpose === 'ENCRYPT_DECRYPT')) add(k, 'kms-rotation', 'security', 'medium', tr(`Enable automatic rotation on key ${k.name}`, `Activar la rotación automática en la clave ${k.name}`), tr('CIS benchmark: symmetric keys should rotate at most every 90 days.', 'Benchmark CIS: las claves simétricas deben rotar como máximo cada 90 días.'), { fix: { kind: 'put', data: { rotation_period: '90 days' } } });
+  for (const s of by('secrets.secrets').filter((x) => !x.data.rotation)) add(s, 'secret-rotation', 'security', 'low', tr(`Configure rotation for secret ${s.name}`, `Configurar la rotación del secreto ${s.name}`), tr('Rotation notifications let a Cloud Run job or Function rotate the credential.', 'Las notificaciones de rotación permiten que un job de Cloud Run o una Function rote la credencial.'), { fix: { kind: 'put', data: { rotation: true, rotation_period: '90 days' } } });
+  const computeCost = by('compute.instances').filter((x) => x.status === 'RUNNING').reduce((s, x) => s + est(x), 0) + by('gke.nodepools').reduce((s, x) => s + est(x), 0);
+  if (computeCost > 300 && !by('billing.commitments').length) add(null, 'cud', 'cost', 'medium', tr('Purchase committed use discounts', 'Contratar descuentos por compromiso de uso'), tr(`Steady compute spend of ${money(computeCost)}/month. A 1-year resource-based CUD saves ~37%.`, `Gasto estable de cómputo de ${money(computeCost)}/mes. Un CUD de 1 año basado en recursos ahorra ~37 %.`), { saving: computeCost * 0.37, link: '#/s/billing/commitments/create' });
+  if (by('compute.instances').some((x) => !x.data.external_ip_address) && !by('netservices.nat').length) add(null, 'nat', 'reliability', 'low', tr('Private VMs without Cloud NAT', 'VM privadas sin Cloud NAT'), tr('VMs without external IP cannot reach the internet (updates, external APIs).', 'Las VM sin IP externa no pueden salir a internet (actualizaciones, APIs externas).'), { link: '#/s/netservices/nat/create' });
+  if (!by('monitoring.alerts').length && all.length > 5) add(null, 'alerts', 'reliability', 'medium', tr('No alerting policies', 'No hay políticas de alertas'), tr('Define SLO-based alerts and notification channels before going to production.', 'Define alertas basadas en SLO y canales de notificación antes de pasar a producción.'), { link: '#/s/monitoring/alerts/create' });
+  return recs;
+}
+async function viewRecommender() {
+  const all = await API.get(`${P()}/resources`);
+  const dismissed = new Set(state.settings.dismissed_recs || []);
+  const recs = buildRecs(all);
+  const active = recs.filter((r) => !dismissed.has(r.id));
+  const cats = [['cost', 'savings', tr('Cost', 'Coste')], ['security', 'security', tr('Security', 'Seguridad')], ['reliability', 'verified_user', tr('Reliability', 'Fiabilidad')]];
+  const saving = active.reduce((s, r) => s + (r.saving || 0), 0);
+  const sev = { high: ['err', tr('High', 'Alta')], medium: ['warn', tr('Medium', 'Media')], low: ['info', tr('Low', 'Baja')] };
+  const row = (r) => { const tp = r.res ? getType(r.res.type) : null; return `<tr><td><span class="st ${sev[r.severity][0]}">${esc(sev[r.severity][1])}</span></td><td><b>${esc(r.title)}</b><div class="small muted">${esc(r.detail)}</div></td><td class="small">${tp ? `<a href="${resHref(tp, r.res)}">${esc(L(tp.singular))} ${esc(r.res.name)}</a>` : '—'}</td><td>${r.saving ? `<span style="color:var(--green)">-${money(r.saving)}</span>` : r.cost ? `<span class="muted">+${money(r.cost)}</span>` : ''}</td>
+    <td style="white-space:nowrap">${r.fix ? `<button class="btn primary" data-act="rec-apply" data-arg="${esc(r.id)}">${ms('build')}${esc(tr('Apply', 'Aplicar'))}</button>` : r.link ? `<a class="btn" href="${r.link}">${ms('arrow_forward')}${esc(tr('Open', 'Abrir'))}</a>` : ''}<button class="btn" data-act="rec-dismiss" data-arg="${esc(r.id)}">${ms('block')}${esc(tr('Dismiss', 'Descartar'))}</button></td></tr>`; };
+  state.recs = recs;
+  return `<div class="page"><div class="page-head"><h1>${ms('auto_awesome')} ${esc(tr('Recommendations', 'Recomendaciones'))}</h1><span class="muted small">Recommender · Active Assist · ${esc(tr('evaluated on the simulated resources of', 'evaluado sobre los recursos simulados de'))} ${esc(state.project)}</span></div>
+    <div class="grid-cards" style="margin-bottom:16px">
+      ${cats.map(([id, icon, label]) => `<div class="dcard"><div class="dh">${ms(icon)}${esc(label)}</div><div class="db"><div class="big-num">${active.filter((r) => r.category === id).length}</div>${id === 'cost' ? `<div class="small muted">${esc(tr('Potential savings', 'Ahorro potencial'))}: <b style="color:var(--green)">${money(saving)}</b>/${esc(tr('mo', 'mes'))}</div>` : ''}</div></div>`).join('')}
+    </div>
+    ${cats.map(([id, icon, label]) => { const list = active.filter((r) => r.category === id); return list.length ? `<div class="section-title">${ms(icon, 'sm')} ${esc(label)}</div><div class="table-wrap"><table class="data"><tbody>${list.map(row).join('')}</tbody></table></div>` : ''; }).join('') || `<div class="empty-state" style="margin-top:32px">${ms('check_circle')}<h2>${esc(tr('No recommendations. Well-architected!', 'Sin recomendaciones. ¡Bien diseñado!'))}</h2></div>`}
+    ${dismissed.size ? `<p class="small muted" style="margin-top:16px">${dismissed.size} ${esc(tr('dismissed recommendation(s).', 'recomendación(es) descartada(s).'))} <a href="#" data-act="rec-restore">${esc(tr('Restore', 'Restaurar'))}</a></p>` : ''}
+  </div>`;
+}
+async function recAction(act, arg) {
+  if (act === 'rec-restore') { state.settings.dismissed_recs = []; await API.put('/settings', { dismissed_recs: [] }); return rerender(); }
+  if (act === 'rec-dismiss') { state.settings.dismissed_recs = [...new Set([...(state.settings.dismissed_recs || []), arg])]; await API.put('/settings', { dismissed_recs: state.settings.dismissed_recs }); toast(tr('Recommendation dismissed', 'Recomendación descartada')); return rerender(); }
+  const r = (state.recs || []).find((x) => x.id === arg);
+  if (!r || !r.fix) return;
+  try {
+    if (r.fix.kind === 'put') await API.put(`${P()}/resources/${r.res.id}`, { data: r.fix.data });
+    else if (r.fix.kind === 'action') await API.post(`${P()}/resources/${r.res.id}/actions/${r.fix.action}`);
+    else if (r.fix.kind === 'delete') await API.del(`${P()}/resources/${r.res.id}`);
+    toast(tr(`Applied: ${r.title}`, `Aplicada: ${r.title}`));
+  } catch (e) { toast(e.message, { err: true }); }
+  await loadSummary();
+  rerender();
+}
+
 // ---------------------------------------------------------------- Vista: configuración
 function viewSettings() {
   const s = state.settings;
@@ -953,6 +1195,7 @@ function afterRender() {
   }
   const as = $('#api-search');
   if (as) as.addEventListener('keydown', (e) => { if (e.key === 'Enter') location.hash = `#/apis/library?q=${encodeURIComponent(as.value)}`; });
+  if ($('#calc-form')) wireCalc();
   const at = $('#activity-type');
   if (at) at.addEventListener('change', () => { location.hash = `#/activity${at.value ? `?type=${at.value}` : ''}`; });
 }
@@ -976,6 +1219,8 @@ document.addEventListener('click', async (e) => {
   const tp = currentTypeFromRoute();
   switch (act) {
     case 'drawer': return toggleDrawer();
+    case 'calc-add': case 'calc-del': case 'calc-dup': case 'calc-clear': case 'calc-import': case 'calc-export': case 'calc-save': case 'calc-load': return calcAction(act, arg);
+    case 'rec-apply': case 'rec-dismiss': case 'rec-restore': e.preventDefault(); return recAction(act, arg);
     case 'pin': {
       e.preventDefault(); e.stopPropagation();
       const pinned = new Set(state.settings.pinned || []);

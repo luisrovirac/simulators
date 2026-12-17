@@ -1,5 +1,6 @@
 // Diccionarios ES/EN del simulador. Las claves planas se resuelven con t("clave").
 import { extraDictionaries } from "./i18n-ext.js";
+import { v3Dictionaries } from "./i18n-v3.js";
 
 export const LOCALES = ["es", "en"];
 export const DEFAULT_LOCALE = "es";
@@ -1646,6 +1647,8 @@ export const dictionaries = {
 
 Object.assign(dictionaries.es, extraDictionaries.es);
 Object.assign(dictionaries.en, extraDictionaries.en);
+Object.assign(dictionaries.es, v3Dictionaries.es);
+Object.assign(dictionaries.en, v3Dictionaries.en);
 
 export function translate(locale, key, vars) {
   const dict = dictionaries[locale] || dictionaries[DEFAULT_LOCALE];

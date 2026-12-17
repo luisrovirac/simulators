@@ -235,8 +235,26 @@ function flattenProps(definition, armResource) {
     if (src.sku?.name) props.skuName = src.sku.name[0].toUpperCase() + src.sku.name.slice(1);
   } else if (definition.key === "webapp" || definition.key === "functionapp") {
     if (src.httpsOnly != null) props.httpsOnly = !!src.httpsOnly;
-  } else if (definition.key === "aks" && Array.isArray(src.agentPoolProfiles)) {
-    props.nodePools = src.agentPoolProfiles.map((p) => ({ name: p.name, mode: p.mode || "System", vmSize: p.vmSize || "Standard_D2s_v3", count: Number(p.count || 1), autoscale: !!p.enableAutoScaling, osType: p.osType || "Linux" }));
+  } else if (definition.key === "aks") {
+    if (Array.isArray(src.agentPoolProfiles)) {
+      props.nodePools = src.agentPoolProfiles.map((p) => ({ name: p.name, mode: p.mode || "System", vmSize: p.vmSize || "Standard_D2s_v3", count: Number(p.count || 1), autoscale: !!p.enableAutoScaling, osType: p.osType || "Linux" }));
+    }
+    // Propiedades ARM reales de AKS → modelo del simulador.
+    if (src.oidcIssuerProfile?.enabled != null) props.oidcIssuer = !!src.oidcIssuerProfile.enabled;
+    if (src.securityProfile?.workloadIdentity?.enabled != null) props.workloadIdentity = !!src.securityProfile.workloadIdentity.enabled;
+    if (src.securityProfile?.defender?.securityMonitoring?.enabled != null) props.defenderForContainers = !!src.securityProfile.defender.securityMonitoring.enabled;
+    if (src.securityProfile?.imageCleaner?.enabled != null) props.imageCleaner = !!src.securityProfile.imageCleaner.enabled;
+    if (src.networkProfile?.networkPolicy) props.networkPolicy = String(src.networkProfile.networkPolicy).toLowerCase();
+    if (src.autoUpgradeProfile?.upgradeChannel) props.upgradeChannel = src.autoUpgradeProfile.upgradeChannel;
+    if (src.autoUpgradeProfile?.nodeOSUpgradeChannel) props.nodeOsUpgradeChannel = src.autoUpgradeProfile.nodeOSUpgradeChannel;
+    if (src.serviceMeshProfile?.mode) props.istioServiceMesh = src.serviceMeshProfile.mode === "Istio";
+    if (src.disableLocalAccounts != null) props.disableLocalAccounts = !!src.disableLocalAccounts;
+    if (src.addonProfiles?.azureKeyvaultSecretsProvider?.enabled != null) props.keyVaultSecretsProvider = !!src.addonProfiles.azureKeyvaultSecretsProvider.enabled;
+    if (src.addonProfiles?.azurepolicy?.enabled != null) props.azurePolicy = !!src.addonProfiles.azurepolicy.enabled;
+    if (src.azureMonitorProfile?.metrics?.enabled != null) props.managedPrometheus = !!src.azureMonitorProfile.metrics.enabled;
+  } else if (definition.key === "databricks" && src.parameters) {
+    if (src.parameters.enableNoPublicIp?.value != null) props.secureClusterConnectivity = !!src.parameters.enableNoPublicIp.value;
+    if (src.parameters.customVirtualNetworkId?.value) props.vnetInjection = true;
   }
   const skuField = definition.skuField && definition.key !== "storage" ? definition.skuField : { vm: "size", plan: "tier", keyvault: "skuName", acr: "skuName", loganalytics: "skuName" }[definition.key];
   if (skuName && skuField && definition.key !== "vm") props[skuField] = skuName;
@@ -531,6 +549,39 @@ export const QUICKSTART_TEMPLATES = [
           },
         },
       ],
+    },
+  },
+  {
+    id: "datalake",
+    name: { es: "Lakehouse: ADLS Gen2 + Databricks (Unity Catalog)", en: "Lakehouse: ADLS Gen2 + Databricks (Unity Catalog)" },
+    template: {
+      $schema: "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+      contentVersion: "1.0.0.0",
+      parameters: { prefix: { type: "string", defaultValue: "lake" } },
+      variables: { storageName: "[concat('st', parameters('prefix'), uniqueString(resourceGroup().id))]" },
+      resources: [
+        {
+          type: "Microsoft.Storage/storageAccounts",
+          apiVersion: "2023-05-01",
+          name: "[variables('storageName')]",
+          location: "[resourceGroup().location]",
+          sku: { name: "Standard_ZRS" },
+          kind: "StorageV2",
+          tags: { env: "dev", workload: "lakehouse" },
+          properties: { accessTier: "Hot", isHnsEnabled: true, supportsHttpsTrafficOnly: true },
+        },
+        {
+          type: "Microsoft.Databricks/workspaces",
+          apiVersion: "2024-05-01",
+          name: "[concat('dbw-', parameters('prefix'))]",
+          location: "[resourceGroup().location]",
+          sku: { name: "Premium" },
+          tags: { env: "dev", workload: "lakehouse" },
+          dependsOn: ["[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]"],
+          properties: { unityCatalog: true, metastore: "uc-metastore-westeurope", parameters: { enableNoPublicIp: { value: true } } },
+        },
+      ],
+      outputs: { dfsEndpoint: { type: "string", value: "[concat('https://', variables('storageName'), '.dfs.core.windows.net/')]" } },
     },
   },
 ];

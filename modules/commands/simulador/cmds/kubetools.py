@@ -211,6 +211,9 @@ HELM_RELEASES = {
     "aks": [("ingress-nginx", "ingress-nginx", "ingress-nginx-4.10.0", "1.10.0", 4), ("cert-manager", "cert-manager", "cert-manager-v1.14.4", "v1.14.4", 2),
             ("kube-prometheus-stack", "monitoring", "kube-prometheus-stack-58.2.1", "v0.73.2", 7), ("loki", "monitoring", "loki-5.47.2", "2.9.6", 3)],
     "gke": [("rabbitmq", "data", "rabbitmq-14.0.1", "3.13.1", 3), ("mongodb", "data", "mongodb-15.1.4", "7.0.8", 2)],
+    "eks": [("aws-load-balancer-controller", "kube-system", "aws-load-balancer-controller-1.8.1", "v2.8.1", 3), ("cert-manager", "cert-manager", "cert-manager-v1.14.5", "v1.14.5", 2),
+            ("external-dns", "kube-system", "external-dns-1.14.5", "0.14.2", 2), ("operator", "apigee-system", "apigee-operator-1.12.1", "1.12.1", 4),
+            ("datastore", "apigee", "apigee-datastore-1.12.1", "1.12.1", 4), ("tienda-apis", "apigee", "apigee-org-1.12.1", "1.12.1", 6)],
 }
 
 
@@ -225,7 +228,7 @@ def helm(sess, args, stdin):
     cluster = sess.require_context(o["kube-context"])
     prov = k8s.cluster_provider(cluster)
     ns = o["n"] or sess.namespace(cluster)
-    rels = sess.state.setdefault("helm", {}).setdefault(cluster, [list(r) for r in HELM_RELEASES[prov]])
+    rels = sess.state.setdefault("helm", {}).setdefault(cluster, [list(r) for r in HELM_RELEASES.get(prov, [])])
     sub = pos[0]
     if sub == "version":
         return 'version.BuildInfo{Version:"v3.14.4", GitCommit:"81c902a1", GoVersion:"go1.21.9"}'

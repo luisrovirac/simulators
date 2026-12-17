@@ -458,7 +458,7 @@ class Shell:
             from .cmds.kubectl import pod_allows
             if not pod_allows(sess, host, name):
                 raise Fail(f"sh: {name}: not found", 127)
-        if host["type"] == "node" and name in ("kubectl", "helm", "az", "gcloud", "git", "docker", "kustomize"):
+        if host["type"] in ("node", "server") and name in ("kubectl", "helm", "az", "gcloud", "git", "docker", "kustomize"):
             raise Fail(f"bash: {name}: command not found (estás dentro del nodo; usa 'exit' para volver a tu estación)", 127)
         if name in COMMANDS:
             return COMMANDS[name]

@@ -34,7 +34,8 @@ HEREDOC = re.compile(r"<<(-?)\s*(['\"]?)(\w+)\2")
 def prompt(sess):
     h = sess.host
     user = "root" if h["type"] != "workstation" else sess.username
-    host = {"workstation": "workstation", "node": h.get("node", "node"), "pod": h.get("pod", "pod")}[h["type"]]
+    host = {"workstation": "workstation", "node": h.get("node", "node"), "pod": h.get("pod", "pod"),
+            "server": h.get("name", "server")}.get(h["type"], "host")
     cwd = sess.cwd
     if h["type"] == "workstation" and cwd.startswith(sess.home):
         cwd = "~" + cwd[len(sess.home):]

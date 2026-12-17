@@ -23,6 +23,9 @@ class Session:
             from .seed import seed_world
             seed_world(conn, user)
             self.state = load_state(conn, self.uid)
+        else:
+            from .seed import migrate_world
+            migrate_world(conn, user, self.state)  # mundos antiguos: añade AWS/EKS (perezoso, una sola vez)
         self.input_fn = input
         self.secret_input_fn = getpass.getpass
         self.dirty = set()
@@ -65,6 +68,8 @@ class Session:
             return "workstation"
         if h["type"] == "node":
             return f"node:{h['cluster']}/{h['node']}"
+        if h["type"] == "server":  # servidores del laboratorio Linux (cmds/rhel.py)
+            return f"server:{h['name']}"
         return f"pod:{h['cluster']}/{h['ns']}/{h['pod']}"
 
     @property
@@ -98,7 +103,7 @@ class Session:
             raise Fail("error: current-context is not set\nerror: no context exists with the name: \"\"")
         if ctx not in self.state.get("contexts", []):
             raise Fail(f'error: context "{ctx}" does not exist (credenciales no descargadas: usa az aks get-credentials / '
-                       f'gcloud container clusters get-credentials)')
+                       f'gcloud container clusters get-credentials / aws eks update-kubeconfig)')
         return ctx
 
     def namespace(self, ctx=None):

@@ -1,5 +1,7 @@
 """Crea el 'mundo' inicial de un usuario: 6 clústeres (AKS/GKE x dev/pre/prod), datastores,
-observabilidad, registry, nube, repos git y overlays Kustomize."""
+observabilidad, registry, nube, repos git y overlays Kustomize; además (revisión 2 del mundo) la cuenta AWS:
+clústeres EKS (eks-dev/pre/prod en eu-west-1 y el runtime de Apigee Hybrid en otras 7 regiones) y el resto de
+recursos AWS (VPC, IAM, Route 53, ACM, RDS, S3...). Los mundos antiguos se migran de forma perezosa (migrate_world)."""
 import copy
 import random
 import secrets
@@ -46,7 +48,41 @@ REGISTRY = {
     "registry.tienda.io/go-payments": ["2.3.4", "2.3.5"],
 }
 
-K8S_VERSION = {"aks": "v1.29.4", "gke": "v1.29.6-gke.1038000"}
+K8S_VERSION = {"aks": "v1.29.4", "gke": "v1.29.6-gke.1038000", "eks": "v1.29.3-eks-ae9a62a"}
+
+# ------------------------------------------------------------------ AWS / EKS
+WORLD_REV = 2
+AWS_NONPROD, AWS_PROD = "111122223333", "444455556666"
+AWS_ACCOUNTS = {AWS_NONPROD: "tienda-nonprod", AWS_PROD: "tienda-prod"}
+# nombre: (cuenta, región, versión de Kubernetes, nodos). eks-prod + 7 regiones = Apigee Hybrid en 8 regiones.
+EKS_CLUSTERS = {
+    "eks-dev": (AWS_NONPROD, "eu-west-1", "1.29", 2),
+    "eks-pre": (AWS_NONPROD, "eu-west-1", "1.29", 3),
+    "eks-prod": (AWS_PROD, "eu-west-1", "1.29", 4),
+    "eks-prod-euc1": (AWS_PROD, "eu-central-1", "1.29", 3),
+    "eks-prod-euw3": (AWS_PROD, "eu-west-3", "1.29", 3),
+    "eks-prod-use1": (AWS_PROD, "us-east-1", "1.29", 3),
+    "eks-prod-usw2": (AWS_PROD, "us-west-2", "1.29", 3),
+    "eks-prod-apse1": (AWS_PROD, "ap-southeast-1", "1.29", 3),
+    "eks-prod-apne1": (AWS_PROD, "ap-northeast-1", "1.28", 3),
+    "eks-prod-sae1": (AWS_PROD, "sa-east-1", "1.28", 3),
+}
+EKS_KUBELET = {"1.27": "v1.27.15-eks-ae9a62a", "1.28": "v1.28.8-eks-ae9a62a", "1.29": "v1.29.3-eks-ae9a62a",
+               "1.30": "v1.30.2-eks-1552ad0", "1.31": "v1.31.0-eks-a737599"}
+ALL_CLUSTERS = CLUSTERS + list(EKS_CLUSTERS)
+
+
+def eks_octet(cluster):
+    names = list(EKS_CLUSTERS)
+    return 20 + names.index(cluster) if cluster in names else 60 + int(sha(cluster, 2), 16) % 60
+
+
+def eks_node_name(cluster, idx, region=None):
+    region = region or EKS_CLUSTERS.get(cluster, (None, "eu-west-1"))[1]
+    a = (16, 48, 80)[idx % 3] + idx // 3
+    b = int(sha(cluster + "n" + str(idx), 4), 16) % 250 + 4
+    dom = "ec2.internal" if region == "us-east-1" else f"{region}.compute.internal"
+    return f"ip-10-{eks_octet(cluster)}-{a}-{b}.{dom}"
 
 
 def pw(n=16):
@@ -89,8 +125,10 @@ def pvc_obj(name, ns, size, created, sc):
             "x-sim": {"volume": f"pvc-{sha(name + ns + created, 8)}-{sha(name, 4)}-{sha(ns, 4)}"}}
 
 
-def node_obj(cluster, name, idx, created, mem_gi, cpu):
+def node_obj(cluster, name, idx, created, mem_gi, cpu, version=None, region=None, nodegroup="ng-default", itype="m6i.xlarge"):
     prov = k8s.cluster_provider(cluster)
+    if prov == "eks":
+        return _eks_node_obj(cluster, name, idx, created, mem_gi, cpu, version, region, nodegroup, itype)
     alloc = int(mem_gi * 1024 * 0.8)
     labels = {"kubernetes.io/hostname": name, "kubernetes.io/os": "linux", "node.kubernetes.io/instance-type":
               "Standard_D4s_v5" if prov == "aks" else "e2-standard-4",
@@ -117,6 +155,29 @@ def node_obj(cluster, name, idx, created, mem_gi, cpu):
                       "cpu_pct": random.randint(12, 35), "mem_pct": random.randint(30, 55)}}
 
 
+def _eks_node_obj(cluster, name, idx, created, mem_gi, cpu, version, region, nodegroup, itype):
+    acct, reg, ver, _ = EKS_CLUSTERS.get(cluster, (AWS_NONPROD, "eu-west-1", "1.29", 2))
+    region, version = region or reg, version or ver
+    alloc = int(mem_gi * 1024 * 0.8)
+    ip = name.split(".")[0][3:].replace("-", ".")
+    labels = {"kubernetes.io/hostname": name, "kubernetes.io/os": "linux", "kubernetes.io/arch": "amd64",
+              "node.kubernetes.io/instance-type": itype, "topology.kubernetes.io/region": region,
+              "topology.kubernetes.io/zone": f"{region}{'abc'[idx % 3]}", "eks.amazonaws.com/nodegroup": nodegroup,
+              "eks.amazonaws.com/capacityType": "ON_DEMAND", "eks.amazonaws.com/nodegroup-image": f"ami-0{sha(cluster + version, 16)}"}
+    o = node_obj("aks-x", name, idx, created, mem_gi, cpu)  # base común
+    o["metadata"]["labels"] = labels
+    o["spec"] = {"providerID": f"aws:///{region}{'abc'[idx % 3]}/i-0{sha(name, 16)}"}
+    st = o["status"]
+    st["allocatable"]["memory"] = f"{alloc}Mi"
+    st["allocatable"]["pods"] = "58"
+    st["capacity"]["pods"] = "58"
+    st["addresses"] = [{"type": "InternalIP", "address": ip}, {"type": "InternalDNS", "address": name}, {"type": "Hostname", "address": name}]
+    st["nodeInfo"].update(kubeletVersion=EKS_KUBELET.get(version, f"v{version}.0-eks"), osImage="Amazon Linux 2023.5.20240701",
+                          kernelVersion="6.1.96-102.177.amzn2023.x86_64", containerRuntimeVersion="containerd://1.7.11")
+    o["x-sim"]["nodegroup"] = nodegroup
+    return o
+
+
 # ---------------------------------------------------------------------------------------------
 def seed_world(conn, user):
     uid, username = user["id"], user["username"]
@@ -133,13 +194,15 @@ def seed_world(conn, user):
             creds[cluster] = _seed_cluster(store, vfs, cluster, username)
         for cluster in CLUSTERS:
             k8s.reconcile(store, cluster)
+        seed_aws(store, vfs, username, uid)
         state = {
             "contexts": ["aks-dev", "gke-dev"], "current_context": "aks-dev",
             "ns_by_ctx": {}, "cwd": f"/home/{username}", "env": {}, "aliases": {},
             "host_stack": [], "port_forwards": [], "docker_logins": [], "next_job": 1,
             "az": {"logged_in": False, "subscription": "tienda-sub-001"},
             "gcloud": {"logged_in": False, "project": None, "account": None},
-            "active_incident": None, "last_rc": 0, "crontab": "",
+            "aws": {"sso": {}},
+            "active_incident": None, "last_rc": 0, "crontab": "", "world_rev": WORLD_REV,
         }
         save_state(conn, uid, state)
         write_kubeconfig(vfs, username, state)
@@ -155,8 +218,12 @@ def write_kubeconfig(vfs, username, state):
     if not vfs.isdir(f"{home}/.kube"):
         vfs.mkdir(f"{home}/.kube", parents=True, owner=username)
     lines = ["apiVersion: v1", "kind: Config", "clusters:"]
+    regions = (state.get("aws") or {}).get("cluster_regions") or {}
     for c_ in state["contexts"]:
-        server = f"https://{c_}-dns-{sha(c_, 8)}.hcp.westeurope.azmk8s.io:443" if c_.startswith("aks") else f"https://34.{len(c_) * 7}.{sha(c_, 2).__len__() * 40}.{len(c_) * 9}"
+        if c_.startswith("eks"):
+            server = eks_endpoint(c_, regions.get(c_) or EKS_CLUSTERS.get(c_, (0, "eu-west-1"))[1])
+        else:
+            server = f"https://{c_}-dns-{sha(c_, 8)}.hcp.westeurope.azmk8s.io:443" if c_.startswith("aks") else f"https://34.{len(c_) * 7}.{sha(c_, 2).__len__() * 40}.{len(c_) * 9}"
         lines += [f"- cluster:", f"    certificate-authority-data: DATA+OMITTED", f"    server: {server}", f"  name: {c_}"]
     lines.append("contexts:")
     for c_ in state["contexts"]:
@@ -164,6 +231,15 @@ def write_kubeconfig(vfs, username, state):
         lines += ["- context:", f"    cluster: {c_}", f"    user: clusterUser_{c_}"] + ([f"    namespace: {ns}"] if ns else []) + [f"  name: {c_}"]
     lines += [f"current-context: {state['current_context']}", "kind: Config", "preferences: {}", "users:"]
     for c_ in state["contexts"]:
+        if c_.startswith("eks"):
+            reg = regions.get(c_) or EKS_CLUSTERS.get(c_, (0, "eu-west-1"))[1]
+            prof = ((state.get("aws") or {}).get("ctx_profile") or {}).get(c_)
+            lines += [f"- name: clusterUser_{c_}", "  user:", "    exec:", "      apiVersion: client.authentication.k8s.io/v1beta1",
+                      "      command: aws", "      args:", "      - --region", f"      - {reg}", "      - eks", "      - get-token",
+                      "      - --cluster-name", f"      - {c_}", "      - --output", "      - json"]
+            if prof:
+                lines += ["      env:", "      - name: AWS_PROFILE", f"        value: {prof}"]
+            continue
         lines += [f"- name: clusterUser_{c_}", "  user:", "    token: REDACTED"]
     vfs.write(f"{home}/.kube/config", "\n".join(lines) + "\n", owner=username, mode="600")
 
@@ -539,3 +615,599 @@ def _seed_grafana(store, cluster, env):
         store.put("grafana.dashboard", uid, {"id": i, "uid": uid, "title": title, "tags": ["tienda", env], "folder": "Tienda",
                                              "version": 3, "panels": [{"id": j, "title": e.split("{")[0][:40], "type": "timeseries", "expr": e}
                                                                       for j, e in enumerate(exprs, 1)]}, "monitoring", cluster)
+
+
+# ============================================================================================= AWS / EKS
+def eks_endpoint(cluster, region):
+    return f"https://{sha('eks' + cluster, 32).upper()}.gr7.{region}.eks.amazonaws.com"
+
+
+def fut_iso(days):
+    return ago_iso(-int(days * 86400))
+
+
+AWS_CONFIG = """[default]
+region = eu-west-1
+output = json
+sso_session = tienda
+sso_account_id = 111122223333
+sso_role_name = PlatformEngineer
+
+[profile prod]
+region = eu-west-1
+output = json
+sso_session = tienda
+sso_account_id = 444455556666
+sso_role_name = PlatformEngineer
+
+[sso-session tienda]
+sso_start_url = https://tienda.awsapps.com/start
+sso_region = eu-west-1
+sso_registration_scopes = sso:account:access
+"""
+
+EKS_ADDONS = {  # addon -> {minor: [versiones compatibles, la primera es la default]}
+    "vpc-cni": {m: ["v1.18.3-eksbuild.1", "v1.18.1-eksbuild.1", "v1.16.0-eksbuild.1"] for m in ("1.27", "1.28", "1.29", "1.30", "1.31")},
+    "coredns": {"1.27": ["v1.10.1-eksbuild.11"], "1.28": ["v1.10.1-eksbuild.11", "v1.10.1-eksbuild.7"], "1.29": ["v1.11.1-eksbuild.9", "v1.11.1-eksbuild.4"],
+                "1.30": ["v1.11.1-eksbuild.9", "v1.11.3-eksbuild.1"], "1.31": ["v1.11.3-eksbuild.1"]},
+    "kube-proxy": {"1.27": ["v1.27.12-eksbuild.5"], "1.28": ["v1.28.8-eksbuild.5", "v1.28.2-eksbuild.2"], "1.29": ["v1.29.3-eksbuild.5", "v1.29.0-eksbuild.1"],
+                   "1.30": ["v1.30.0-eksbuild.3"], "1.31": ["v1.31.0-eksbuild.2"]},
+    "aws-ebs-csi-driver": {m: ["v1.31.0-eksbuild.1", "v1.30.0-eksbuild.1"] for m in ("1.27", "1.28", "1.29", "1.30", "1.31")},
+    "eks-pod-identity-agent": {m: ["v1.3.0-eksbuild.1"] for m in ("1.28", "1.29", "1.30", "1.31")},
+    "aws-guardduty-agent": {m: ["v1.6.1-eksbuild.1"] for m in ("1.28", "1.29", "1.30", "1.31")},
+    "amazon-cloudwatch-observability": {m: ["v1.7.0-eksbuild.1"] for m in ("1.28", "1.29", "1.30", "1.31")},
+    "snapshot-controller": {m: ["v8.0.0-eksbuild.1"] for m in ("1.28", "1.29", "1.30", "1.31")},
+}
+
+APIGEE_WL = [  # (kind, nombre, ns, réplicas (no prod, prod), imagen, req mem, lim mem, uso real Mi, cpu idle m)
+    ("Deployment", "apigee-controller-manager", "apigee-system", (1, 1), "gcr.io/apigee-release/hybrid/apigee-operators:1.12.1", "128Mi", "512Mi", 110, 10),
+    ("Deployment", "apigee-runtime", "apigee", (2, 3), "gcr.io/apigee-release/hybrid/apigee-runtime:1.12.1", "1Gi", "2Gi", 900, 150),
+    ("Deployment", "apigee-synchronizer", "apigee", (1, 2), "gcr.io/apigee-release/hybrid/apigee-synchronizer:1.12.1", "512Mi", "1Gi", 330, 40),
+    ("Deployment", "apigee-udca", "apigee", (1, 2), "gcr.io/apigee-release/hybrid/apigee-udca:1.12.1", "256Mi", "512Mi", 190, 20),
+    ("Deployment", "apigee-mart", "apigee", (1, 2), "gcr.io/apigee-release/hybrid/apigee-mart-server:1.12.1", "512Mi", "1Gi", 420, 30),
+    ("Deployment", "apigee-watcher", "apigee", (1, 1), "gcr.io/apigee-release/hybrid/apigee-watcher:1.12.1", "128Mi", "256Mi", 90, 5),
+    ("Deployment", "apigee-ingressgateway", "apigee", (2, 2), "gcr.io/apigee-release/hybrid/apigee-asm-ingress:1.18.7-asm.4-distroless", "128Mi", "512Mi", 120, 25),
+    ("StatefulSet", "apigee-cassandra-default", "apigee", (1, 3), "gcr.io/apigee-release/hybrid/apigee-hybrid-cassandra:1.12.1", "2Gi", "4Gi", 1800, 200),
+]
+EKS_SYSTEM_WL = [
+    ("Deployment", "coredns", "kube-system", 2, "602401143452.dkr.ecr.eu-west-1.amazonaws.com/eks/coredns:v1.11.1-eksbuild.9", "70Mi", "170Mi", 30, 5),
+    ("Deployment", "aws-load-balancer-controller", "kube-system", 2, "public.ecr.aws/eks/aws-load-balancer-controller:v2.8.1", "128Mi", "256Mi", 60, 5),
+    ("Deployment", "ebs-csi-controller", "kube-system", 2, "public.ecr.aws/ebs-csi-driver/aws-ebs-csi-driver:v1.31.0", "40Mi", "256Mi", 35, 3),
+    ("Deployment", "cluster-autoscaler", "kube-system", 1, "registry.k8s.io/autoscaling/cluster-autoscaler:v1.29.3", "300Mi", "600Mi", 120, 10),
+    ("Deployment", "metrics-server", "kube-system", 1, "registry.k8s.io/metrics-server/metrics-server:v0.7.1", "100Mi", "200Mi", 40, 5),
+    ("Deployment", "external-dns", "kube-system", 1, "registry.k8s.io/external-dns/external-dns:v0.14.2", "64Mi", "128Mi", 30, 2),
+    ("Deployment", "cert-manager", "cert-manager", 1, "quay.io/jetstack/cert-manager-controller:v1.14.5", "64Mi", "256Mi", 50, 3),
+]
+
+
+def eks_nlb_dns(cluster, region):
+    return f"k8s-apigee-apigeein-{sha(cluster + 'nlb', 10)}-{int(sha(cluster, 6), 16) % 10**10:010d}.elb.{region}.amazonaws.com"
+
+
+def eks_nodegroup(name, acct, region, version, ngname, desired, mn, mx, itype, created, labels=None, taints=None):
+    subnets = [f"subnet-0{sha(name + 'priv' + z, 16)}" for z in "abc"]
+    return {"nodegroupName": ngname, "nodegroupArn": f"arn:aws:eks:{region}:{acct}:nodegroup/{name}/{ngname}/{sha(name + ngname, 8)}",
+            "clusterName": name, "version": version, "releaseVersion": f"{version}.3-20240625", "status": "ACTIVE", "capacityType": "ON_DEMAND",
+            "scalingConfig": {"minSize": mn, "maxSize": mx, "desiredSize": desired},
+            "instanceTypes": [itype], "subnets": subnets, "amiType": "AL2023_x86_64_STANDARD", "diskSize": 50,
+            "nodeRole": f"arn:aws:iam::{acct}:role/eks-node-role", "labels": labels or {}, "taints": taints or [],
+            "health": {"issues": []}, "updateConfig": {"maxUnavailable": 1}, "createdAt": created, "modifiedAt": created,
+            "tags": {"k8s.io/cluster-autoscaler/enabled": "true", f"k8s.io/cluster-autoscaler/{name}": "owned"}}
+
+
+def eks_cluster_record(name, acct, region, version, nnodes, created, oidc_associated=True):
+    env = k8s.cluster_env(name)
+    vpc = f"vpc-0{sha('vpc' + name, 16)}"
+    subnets = [f"subnet-0{sha(name + 'priv' + z, 16)}" for z in "abc"]
+    mx = {"dev": 4, "pre": 6}.get(env, 8)
+    mn = nnodes if env == "prod" else max(1, nnodes - 1)
+    return {
+        "name": name, "account": acct, "region": region, "version": version, "platformVersion": "eks.7", "status": "ACTIVE",
+        "arn": f"arn:aws:eks:{region}:{acct}:cluster/{name}", "createdAt": created, "endpoint": eks_endpoint(name, region),
+        "roleArn": f"arn:aws:iam::{acct}:role/eks-cluster-role", "oidcId": sha("oidc" + name, 32).upper(),
+        "resourcesVpcConfig": {"subnetIds": subnets, "securityGroupIds": [f"sg-0{sha(name + 'cp', 16)}"],
+                               "clusterSecurityGroupId": f"sg-0{sha(name + 'cluster', 16)}", "vpcId": vpc,
+                               "endpointPublicAccess": True, "endpointPrivateAccess": True,
+                               "publicAccessCidrs": ["0.0.0.0/0"] if env != "prod" else ["195.53.120.0/24", "81.44.10.0/24"]},
+        "kubernetesNetworkConfig": {"serviceIpv4Cidr": "172.20.0.0/16", "ipFamily": "ipv4"},
+        "logging": {"clusterLogging": [{"types": ["api", "audit", "authenticator"], "enabled": env != "dev"},
+                                       {"types": ["controllerManager", "scheduler"], "enabled": False}]},
+        "accessConfig": {"authenticationMode": "API_AND_CONFIG_MAP", "bootstrapClusterCreatorAdminPermissions": True},
+        "tags": {"env": env, "owner": "platform", "app": "apigee-hybrid", "managed-by": "terraform"},
+        "x-vpc-octet": eks_octet(name), "oidcAssociated": oidc_associated,
+        "nodegroups": {"ng-default": eks_nodegroup(name, acct, region, version, "ng-default", nnodes, mn, mx, "m6i.xlarge", created, {"role": "apigee"})},
+        "addons": {a: {"addonName": a, "clusterName": name, "status": "ACTIVE",
+                       "addonVersion": EKS_ADDONS[a][version][-1 if (a == "coredns" and env == "pre") else 0],
+                       "addonArn": f"arn:aws:eks:{region}:{acct}:addon/{name}/{a}/{sha(name + a, 8)}", "createdAt": created, "modifiedAt": created,
+                       "health": {"issues": []}, "serviceAccountRoleArn": (f"arn:aws:iam::{acct}:role/ebs-csi-irsa-{name}" if a == "aws-ebs-csi-driver" else None),
+                       "configurationValues": ""}
+                   for a in ("vpc-cni", "coredns", "kube-proxy", "aws-ebs-csi-driver")},
+        "accessEntries": [
+            {"principalArn": f"arn:aws:iam::{acct}:role/aws-reserved/sso.amazonaws.com/eu-west-1/AWSReservedSSO_PlatformEngineer_{sha(acct, 16)}",
+             "kubernetesGroups": [], "type": "STANDARD", "username": "platform:{{SessionName}}", "createdAt": created,
+             "policies": [{"policyArn": "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy", "accessScope": {"type": "cluster", "namespaces": []}}]},
+            {"principalArn": f"arn:aws:iam::{acct}:role/aws-reserved/sso.amazonaws.com/eu-west-1/AWSReservedSSO_ReadOnly_{sha(acct + 'ro', 16)}",
+             "kubernetesGroups": [], "type": "STANDARD", "username": "readonly:{{SessionName}}", "createdAt": created,
+             "policies": [{"policyArn": "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy", "accessScope": {"type": "cluster", "namespaces": []}}]},
+            {"principalArn": f"arn:aws:iam::{acct}:role/eks-node-role", "kubernetesGroups": ["system:nodes"], "type": "EC2_LINUX", "createdAt": created,
+             "username": "system:node:{{EC2PrivateDNSName}}", "policies": []},
+        ],
+        "identityProviderConfigs": [], "updates": [], "fargateProfiles": [],
+    }
+
+
+def seed_eks_kube(store, cluster, rec, created, apigee=True):
+    """Objetos de Kubernetes de un clúster EKS (nodos por nodegroup, add-ons y Apigee Hybrid)."""
+    env = k8s.cluster_env(cluster)
+    store.put("Cluster", cluster, {"provider": "eks", "env": env, "version": EKS_KUBELET.get(rec["version"], "v" + rec["version"]),
+                                   "created": created, "region": rec["region"]})
+    nss = ["default", "kube-system", "kube-public", "kube-node-lease"] + (["cert-manager", "apigee-system", "apigee"] if apigee else [])
+    for ns in nss:
+        store.put("Namespace", ns, {"apiVersion": "v1", "kind": "Namespace",
+                                    "metadata": meta(ns, None, {"kubernetes.io/metadata.name": ns}, created), "status": {"phase": "Active"}}, "", cluster)
+    i = 0
+    for ngname, ng in rec["nodegroups"].items():
+        for _ in range(ng["scalingConfig"]["desiredSize"]):
+            name = eks_node_name(cluster, i, rec["region"])
+            store.put("Node", name, node_obj(cluster, name, i, created, 16, 4, ng["version"], rec["region"], ngname, ng["instanceTypes"][0]), "", cluster)
+            i += 1
+
+    def put(o):
+        store.put(o["kind"], o["metadata"]["name"], o, o["metadata"].get("namespace", ""), cluster)
+
+    big = env == "prod"
+    wls = list(EKS_SYSTEM_WL) if apigee else [w for w in EKS_SYSTEM_WL if w[1] in ("coredns", "metrics-server")]
+    if apigee:
+        wls += [(k, n, s_, r[1] if big else r[0], im, a, b, u, c_) for k, n, s_, r, im, a, b, u, c_ in APIGEE_WL]
+    for kind, name, ns, reps, image, req, lim, used, idle in wls:
+        if name == "coredns" and rec["region"] != "eu-west-1":
+            image = image.replace("eu-west-1", rec["region"])
+        port = {"apigee-runtime": 8443, "apigee-ingressgateway": 8443, "apigee-cassandra-default": 9042, "coredns": 53}.get(name, 8080)
+        ctr = container(name.replace("-default", ""), image, port, requests={"cpu": "100m" if idle < 100 else "500m", "memory": req}, limits={"memory": lim})
+        o = workload(kind, name, ns, reps, [ctr], {"app": name}, {"lang": "apigee" if name.startswith("apigee") else "generic", "memory_mi": used, "idle_cpu_m": idle}, created)
+        if ns == "apigee":
+            o["spec"]["template"]["spec"]["serviceAccountName"] = name
+        put(o)
+        if name in ("apigee-runtime", "apigee-cassandra-default", "apigee-ingressgateway", "apigee-mart"):
+            put(svc_obj(name, ns, port, port, created, "LoadBalancer" if name == "apigee-ingressgateway" else "ClusterIP"))
+    put(svc_obj("kube-dns", "kube-system", 53, 53, created, selector={"app": "coredns"}))
+    acct = rec["account"]
+    sas = [("default", "default", None)]
+    if apigee:
+        lb = store.get("Service", "apigee-ingressgateway", "apigee", cluster)
+        lb["metadata"]["annotations"] = {"service.beta.kubernetes.io/aws-load-balancer-type": "external",
+                                         "service.beta.kubernetes.io/aws-load-balancer-nlb-target-type": "ip",
+                                         "service.beta.kubernetes.io/aws-load-balancer-scheme": "internet-facing"}
+        lb["status"] = {"loadBalancer": {"ingress": [{"hostname": eks_nlb_dns(cluster, rec["region"])}]}}
+        put(lb)
+        sas += [("apigee", "apigee-runtime", f"apigee-runtime-irsa-{cluster}"), ("apigee", "apigee-synchronizer", f"apigee-synchronizer-irsa-{cluster}"),
+                ("apigee", "apigee-udca", None), ("apigee", "apigee-mart", None), ("apigee", "apigee-watcher", None), ("apigee", "default", None),
+                ("kube-system", "aws-load-balancer-controller", f"aws-lbc-irsa-{cluster}"), ("kube-system", "external-dns", f"external-dns-irsa-{cluster}"),
+                ("kube-system", "ebs-csi-controller-sa", f"ebs-csi-irsa-{cluster}")]
+        put(secret_obj("apigee-datastore-default-creds", "apigee", {"jmx.user": "jmxuser", "jmx.password": pw()}, created))
+        put(pvc_obj("cassandra-data-apigee-cassandra-default-0", "apigee", "100Gi" if big else "20Gi", created, "gp3"))
+    for ns, sa, role in sas:
+        ann = {"eks.amazonaws.com/role-arn": f"arn:aws:iam::{acct}:role/{role}"} if role else {}
+        put({"apiVersion": "v1", "kind": "ServiceAccount", "metadata": meta(sa, ns, {}, created, ann)})
+
+
+def seed_aws(store, vfs, username, uid):
+    """Cuenta AWS de Tienda: EKS (con objetos de Kubernetes) y el resto de servicios (documento 'aws.world')."""
+    rnd_state = random.getstate()
+    random.seed(uid * 104729 + 2)
+    created = ago_iso(86400 * 200)
+    no_oidc = {"eks-pre", "eks-prod-sae1"}  # IRSA sin proveedor OIDC de IAM asociado: para practicar
+    for name, (acct, region, version, nnodes) in EKS_CLUSTERS.items():
+        rec = eks_cluster_record(name, acct, region, version, nnodes, created, oidc_associated=name not in no_oidc)
+        store.put("cloud.eks", name, rec)
+        seed_eks_kube(store, name, rec, created)
+    for name in EKS_CLUSTERS:
+        k8s.reconcile(store, name)
+    store.put("aws.world", "world", aws_world(store))
+    home = f"/home/{username}"
+    if not vfs.isdir(f"{home}/.aws"):
+        vfs.mkdir(f"{home}/.aws", parents=True, owner=username)
+    if not vfs.exists(f"{home}/.aws/config"):
+        vfs.write(f"{home}/.aws/config", AWS_CONFIG, owner=username, mode="600")
+    random.setstate(rnd_state)
+
+
+def migrate_world(conn, user, state):
+    """Migración perezosa de mundos creados antes de AWS/EKS (revisión < 2). Devuelve True si cambió algo."""
+    if (state.get("world_rev") or 1) >= WORLD_REV:
+        return False
+    store, vfs = Store(conn, user["id"]), VFS(conn, user["id"])
+    conn.execute("BEGIN")
+    try:
+        if not store.get("cloud.eks", "eks-dev"):
+            seed_aws(store, vfs, user["username"], user["id"])
+        state.setdefault("aws", {"sso": {}})
+        state["world_rev"] = WORLD_REV
+        save_state(conn, user["id"], state)
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    return True
+
+
+def _pol(*stmts):
+    return {"Version": "2012-10-17", "Statement": [dict(Effect=e, Action=a, Resource=r) for e, a, r in stmts]}
+
+
+def short_region(region):
+    a, b, n = region.split("-")
+    return f"{a}{b[0]}{n}"
+
+
+def det_uuid(seed_text):
+    h = sha(seed_text, 32)
+    return f"{h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:32]}"
+
+
+def _jd(o, indent=None):
+    import json
+    return json.dumps(o, indent=indent)
+
+
+def aws_world(store):
+    """Recursos AWS (salvo EKS, que vive en cloud.eks). Cada recurso lleva _acct y _region ('global' para IAM/Route 53)."""
+    P, N = AWS_PROD, AWS_NONPROD
+    t0 = ago_iso(86400 * 200)
+    W = {k: [] for k in ("vpcs", "subnets", "sgs", "natgws", "instances", "lbs", "tgs", "listeners", "zones", "records", "certs", "alarms",
+                         "loggroups", "canaries", "restapis", "httpapis", "rds", "dbsnapshots", "buckets", "secrets", "kms", "ecr", "sfn",
+                         "executions", "roles", "policies", "oidc", "users", "budgets")}
+    regions = sorted({(acct, reg) for acct, reg, _, _ in EKS_CLUSTERS.values()})
+    for name, (acct, region, version, _) in EKS_CLUSTERS.items():
+        rec = store.get("cloud.eks", name)
+        oc = rec["x-vpc-octet"]
+        vpc = rec["resourcesVpcConfig"]["vpcId"]
+        env = k8s.cluster_env(name)
+        W["vpcs"].append({"_acct": acct, "_region": region, "VpcId": vpc, "CidrBlock": f"10.{oc}.0.0/16", "State": "available", "IsDefault": False,
+                          "DhcpOptionsId": f"dopt-0{sha(vpc, 16)}", "InstanceTenancy": "default", "OwnerId": acct,
+                          "Tags": [{"Key": "Name", "Value": f"vpc-{name}"}, {"Key": "env", "Value": env}]})
+        for i, z in enumerate("abc"):
+            avail = 12 if (name == "eks-prod" and z == "c") else 3900 + i * 17
+            W["subnets"].append({"_acct": acct, "_region": region, "SubnetId": rec["resourcesVpcConfig"]["subnetIds"][i], "VpcId": vpc,
+                                 "CidrBlock": f"10.{oc}.{i * 32 + 16 - 16}.0/19", "AvailabilityZone": f"{region}{z}",
+                                 "AvailableIpAddressCount": avail, "MapPublicIpOnLaunch": False, "State": "available",
+                                 "Tags": [{"Key": "Name", "Value": f"{name}-private-{region}{z}"}, {"Key": "kubernetes.io/role/internal-elb", "Value": "1"},
+                                          {"Key": f"kubernetes.io/cluster/{name}", "Value": "shared"}]})
+            W["subnets"].append({"_acct": acct, "_region": region, "SubnetId": f"subnet-0{sha(name + 'pub' + z, 16)}", "VpcId": vpc,
+                                 "CidrBlock": f"10.{oc}.{200 + i}.0/24", "AvailabilityZone": f"{region}{z}", "AvailableIpAddressCount": 245,
+                                 "MapPublicIpOnLaunch": True, "State": "available",
+                                 "Tags": [{"Key": "Name", "Value": f"{name}-public-{region}{z}"}, {"Key": "kubernetes.io/role/elb", "Value": "1"}]})
+        W["natgws"].append({"_acct": acct, "_region": region, "NatGatewayId": f"nat-0{sha(name + 'nat', 16)}", "VpcId": vpc, "State": "available",
+                            "SubnetId": f"subnet-0{sha(name + 'puba', 16)}", "ConnectivityType": "public",
+                            "NatGatewayAddresses": [{"PublicIp": f"52.{oc}.{int(sha(name, 2), 16)}.10", "PrivateIp": f"10.{oc}.200.10"}]})
+        csg = rec["resourcesVpcConfig"]["clusterSecurityGroupId"]
+        W["sgs"].append({"_acct": acct, "_region": region, "GroupId": csg, "GroupName": f"eks-cluster-sg-{name}-{sha(name, 8)}", "VpcId": vpc, "OwnerId": acct,
+                         "Description": "EKS created security group applied to ENI that is attached to EKS Control Plane master nodes, as well as any managed workloads.",
+                         "IpPermissions": [{"IpProtocol": "-1", "UserIdGroupPairs": [{"GroupId": csg}], "IpRanges": []}],
+                         "IpPermissionsEgress": [{"IpProtocol": "-1", "IpRanges": [{"CidrIp": "0.0.0.0/0"}]}], "Tags": [{"Key": "Name", "Value": f"eks-cluster-sg-{name}"}]})
+        W["sgs"].append({"_acct": acct, "_region": region, "GroupId": f"sg-0{sha(name + 'nlb', 16)}", "GroupName": f"k8s-apigee-ingress-{name}", "VpcId": vpc, "OwnerId": acct,
+                         "Description": "[k8s] Managed SecurityGroup for apigee-ingressgateway",
+                         "IpPermissions": [{"IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "IpRanges": [{"CidrIp": "0.0.0.0/0", "Description": "HTTPS"}]}],
+                         "IpPermissionsEgress": [{"IpProtocol": "-1", "IpRanges": [{"CidrIp": "0.0.0.0/0"}]}], "Tags": []})
+        # NLB del ingress de Apigee; los targets son los pods de apigee-ingressgateway (salud derivada del clúster)
+        lbn = f"k8s-apigee-apigeein-{sha(name + 'nlb', 10)}"
+        lb_arn = f"arn:aws:elasticloadbalancing:{region}:{acct}:loadbalancer/net/{lbn}/{sha(name + 'lbid', 16)}"
+        W["lbs"].append({"_acct": acct, "_region": region, "LoadBalancerArn": lb_arn, "DNSName": eks_nlb_dns(name, region),
+                         "CanonicalHostedZoneId": "Z2IFOLAFXWLO4F", "LoadBalancerName": lbn, "Scheme": "internet-facing", "VpcId": vpc,
+                         "State": {"Code": "active"}, "Type": "network", "IpAddressType": "ipv4", "CreatedTime": t0,
+                         "AvailabilityZones": [{"ZoneName": f"{region}{z}", "SubnetId": f"subnet-0{sha(name + 'pub' + z, 16)}"} for z in "abc"],
+                         "x-cluster": name})
+        tgn = f"k8s-apigee-ingress-{sha(name + 'tg', 10)}"
+        tg_arn = f"arn:aws:elasticloadbalancing:{region}:{acct}:targetgroup/{tgn}/{sha(name + 'tgid', 16)}"
+        W["tgs"].append({"_acct": acct, "_region": region, "TargetGroupArn": tg_arn, "TargetGroupName": tgn,
+                         "Protocol": "TCP", "Port": 8443, "VpcId": vpc, "TargetType": "ip", "HealthCheckProtocol": "TCP", "HealthCheckPort": "traffic-port",
+                         "HealthCheckIntervalSeconds": 10, "HealthyThresholdCount": 3, "UnhealthyThresholdCount": 3,
+                         "LoadBalancerArns": [lb_arn], "x-cluster": name, "x-ns": "apigee", "x-app": "apigee-ingressgateway"})
+        W["listeners"].append({"_acct": acct, "_region": region, "ListenerArn": lb_arn.replace(":loadbalancer/", ":listener/") + f"/{sha(name + 'lis', 16)}",
+                               "LoadBalancerArn": lb_arn, "Port": 443, "Protocol": "TCP", "DefaultActions": [{"Type": "forward", "TargetGroupArn": tg_arn}]})
+        W["loggroups"].append({"_acct": acct, "_region": region, "logGroupName": f"/aws/eks/{name}/cluster", "creationTime": t0,
+                               "retentionInDays": 90 if env == "prod" else 7, "storedBytes": 812_334_112 if env == "prod" else 12_331_110, "x-kind": "eks", "x-cluster": name})
+    for acct, region in regions:
+        env_name = "prod" if acct == P else "nonprod"
+        sr = short_region(region)
+        W["instances"].append({"_acct": acct, "_region": region, "InstanceId": f"i-0{sha(acct + region + 'bastion', 16)}", "InstanceType": "t3.micro",
+                               "State": {"Code": 16, "Name": "running"} if region == "eu-west-1" else {"Code": 80, "Name": "stopped"},
+                               "PrivateIpAddress": f"10.9.{len(region)}.10", "PrivateDnsName": f"ip-10-9-{len(region)}-10.{region}.compute.internal",
+                               "PublicIpAddress": f"54.{len(region) * 7}.{int(sha(acct, 2), 16)}.20" if region == "eu-west-1" else None,
+                               "ImageId": "ami-0a2202cf4c36161a1", "LaunchTime": t0, "Placement": {"AvailabilityZone": f"{region}a"},
+                               "SecurityGroups": [{"GroupName": "bastion-ssh", "GroupId": f"sg-0{sha(acct + region + 'bastion', 16)}"}],
+                               "MetadataOptions": {"HttpTokens": "optional" if acct == N else "required", "HttpEndpoint": "enabled"},
+                               "IamInstanceProfile": {"Arn": f"arn:aws:iam::{acct}:instance-profile/bastion"},
+                               "Tags": [{"Key": "Name", "Value": f"bastion-{env_name}-{sr}"}, {"Key": "env", "Value": env_name}]})
+        if region == "eu-west-1":
+            W["sgs"].append({"_acct": acct, "_region": region, "GroupId": f"sg-0{sha(acct + region + 'bastion', 16)}", "GroupName": "bastion-ssh", "OwnerId": acct,
+                             "VpcId": f"vpc-0{sha('vpc' + ('eks-prod' if acct == P else 'eks-dev'), 16)}", "Description": "SSH al bastion",
+                             "IpPermissions": [{"IpProtocol": "tcp", "FromPort": 22, "ToPort": 22,
+                                                "IpRanges": [{"CidrIp": "0.0.0.0/0", "Description": "temporal - quitar"} if acct == N else
+                                                             {"CidrIp": "195.53.120.0/24", "Description": "oficina"}]}],
+                             "IpPermissionsEgress": [{"IpProtocol": "-1", "IpRanges": [{"CidrIp": "0.0.0.0/0"}]}], "Tags": []})
+        dom = "*.tienda.example.com" if acct == P else "*.nonprod.tienda.example.com"
+        W["certs"].append({"_acct": acct, "_region": region, "CertificateArn": f"arn:aws:acm:{region}:{acct}:certificate/{det_uuid('cert' + acct + region)}",
+                           "DomainName": dom, "SubjectAlternativeNames": [dom, dom[2:]],
+                           "Status": "ISSUED", "Type": "AMAZON_ISSUED", "KeyAlgorithm": "RSA-2048", "RenewalEligibility": "ELIGIBLE", "Issuer": "Amazon",
+                           "NotBefore": ago_iso(86400 * 120), "NotAfter": fut_iso(245), "CreatedAt": ago_iso(86400 * 120), "InUseBy": [],
+                           "DomainValidationOptions": [{"DomainName": dom, "ValidationMethod": "DNS", "ValidationStatus": "SUCCESS",
+                                                        "ResourceRecord": {"Name": f"_{sha(dom, 32)}.{dom[2:]}.", "Type": "CNAME", "Value": f"_{sha(dom + 'v', 32)}.acm-validations.aws."}}]})
+        if region == "us-east-1":  # certificado importado a mano que caduca pronto (no se renueva solo)
+            W["certs"][-1].update(Type="IMPORTED", RenewalEligibility="INELIGIBLE", Issuer="Sectigo RSA Domain Validation Secure Server CA", NotAfter=fut_iso(12),
+                                  DomainValidationOptions=[])
+        W["canaries"].append({"_acct": acct, "_region": region, "Name": f"api-health-{sr}"[:21], "Id": det_uuid("can" + acct + region),
+                              "RuntimeVersion": "syn-nodejs-puppeteer-9.0", "Schedule": {"Expression": "rate(5 minutes)", "DurationInSeconds": 0},
+                              "Status": {"State": "RUNNING"}, "SuccessRetentionPeriodInDays": 31, "FailureRetentionPeriodInDays": 31,
+                              "ArtifactS3Location": f"cw-syn-results-{acct}-{region}/canary/{region}",
+                              "x-url": f"https://api-{sr}.{dom[2:]}/v1/health", "x-cluster": next(n for n, v in EKS_CLUSTERS.items() if v[0] == acct and v[1] == region)})
+    # listeners TLS de los NLB con el certificado ACM de su región
+    for li in W["listeners"]:
+        cert = next(c_ for c_ in W["certs"] if c_["_acct"] == li["_acct"] and c_["_region"] == li["_region"])
+        li.update(Protocol="TLS", SslPolicy="ELBSecurityPolicy-TLS13-1-2-2021-06", Certificates=[{"CertificateArn": cert["CertificateArn"]}])
+        cert["InUseBy"].append(li["LoadBalancerArn"])
+    # Route 53
+    W["zones"] = [{"_acct": P, "_region": "global", "Id": "/hostedzone/Z0" + sha("zpub", 12).upper(), "Name": "tienda.example.com.", "CallerReference": "tf-1",
+                   "Config": {"Comment": "Zona pública", "PrivateZone": False}},
+                  {"_acct": P, "_region": "global", "Id": "/hostedzone/Z0" + sha("zpriv", 12).upper(), "Name": "tienda.internal.", "CallerReference": "tf-2",
+                   "Config": {"Comment": "Zona privada (VPC eks-prod)", "PrivateZone": True}},
+                  {"_acct": N, "_region": "global", "Id": "/hostedzone/Z0" + sha("znp", 12).upper(), "Name": "nonprod.tienda.example.com.", "CallerReference": "tf-3",
+                   "Config": {"Comment": "Delegada desde tienda.example.com", "PrivateZone": False}}]
+    zp, zi, zn = (z["Id"] for z in W["zones"])
+
+    def rr(zone, name, typ, value=None, alias=None, ttl=300, policy=None):
+        r = {"x-zone": zone, "Name": name, "Type": typ}
+        if policy:
+            r.update(policy)
+        if alias:
+            r["AliasTarget"] = {"HostedZoneId": "Z2IFOLAFXWLO4F", "DNSName": alias + ".", "EvaluateTargetHealth": True}
+        else:
+            r["TTL"] = ttl
+            r["ResourceRecords"] = [{"Value": v} for v in (value if isinstance(value, list) else [value])]
+        return r
+    W["records"] += [rr(zp, "tienda.example.com.", "NS", ["ns-1536.awsdns-00.co.uk.", "ns-0.awsdns-00.com.", "ns-1024.awsdns-00.org.", "ns-512.awsdns-00.net."], ttl=172800),
+                     rr(zp, "tienda.example.com.", "SOA", "ns-1536.awsdns-00.co.uk. awsdns-hostmaster.amazon.com. 1 7200 900 1209600 86400", ttl=900),
+                     rr(zp, "nonprod.tienda.example.com.", "NS", ["ns-1111.awsdns-11.org.", "ns-222.awsdns-27.com."], ttl=172800),
+                     rr(zn, "nonprod.tienda.example.com.", "NS", ["ns-1111.awsdns-11.org.", "ns-222.awsdns-27.com."], ttl=172800),
+                     rr(zi, "tienda.internal.", "NS", ["ns-0.awsdns-00.com."], ttl=172800)]
+    for name, (acct, region, _, _) in EKS_CLUSTERS.items():
+        if acct == P:
+            sr = short_region(region)
+            W["records"].append(rr(zp, f"api-{sr}.tienda.example.com.", "A", alias=eks_nlb_dns(name, region)))
+            W["records"].append(rr(zp, "api.tienda.example.com.", "A", alias=eks_nlb_dns(name, region), policy={"SetIdentifier": sr, "Region": region}))
+    W["records"] += [rr(zn, "api-euw1.nonprod.tienda.example.com.", "A", alias=eks_nlb_dns("eks-dev", "eu-west-1")),
+                     rr(zn, "api-pre.nonprod.tienda.example.com.", "CNAME", eks_nlb_dns("eks-pre", "eu-west-1"), ttl=60),
+                     rr(zi, "rds-tienda.tienda.internal.", "CNAME", "tienda-prod.c9akciq32.eu-west-1.rds.amazonaws.com", ttl=60),
+                     rr(zp, "_acme-challenge.tienda.example.com.", "TXT", '"q8x2-0a1b"', ttl=60)]
+    # CloudWatch
+    pager = "arn:aws:sns:{r}:" + P + ":oncall-pager"
+    W["alarms"] = [
+        {"_acct": P, "_region": "eu-west-1", "AlarmName": "eks-prod-apigee-unhealthy-targets", "MetricName": "UnHealthyHostCount", "Namespace": "AWS/NetworkELB",
+         "Statistic": "Maximum", "Period": 60, "EvaluationPeriods": 3, "Threshold": 0.0, "ComparisonOperator": "GreaterThanThreshold", "StateValue": "OK",
+         "StateReason": "Threshold Crossed: 3 datapoints [0.0, 0.0, 0.0] were not greater than the threshold (0.0).", "AlarmActions": [pager.format(r="eu-west-1")],
+         "Dimensions": [{"Name": "LoadBalancer", "Value": "net/k8s-apigee-apigeein-" + sha("eks-prodnlb", 10)}], "ActionsEnabled": True},
+        {"_acct": P, "_region": "eu-west-1", "AlarmName": "rds-tienda-prod-cpu-high", "MetricName": "CPUUtilization", "Namespace": "AWS/RDS", "Statistic": "Average",
+         "Period": 300, "EvaluationPeriods": 3, "Threshold": 80.0, "ComparisonOperator": "GreaterThanThreshold", "StateValue": "OK", "StateReason": "",
+         "AlarmActions": [pager.format(r="eu-west-1")], "Dimensions": [{"Name": "DBInstanceIdentifier", "Value": "tienda-prod"}], "ActionsEnabled": True},
+        {"_acct": P, "_region": "eu-west-1", "AlarmName": "rds-tienda-prod-free-storage-low", "MetricName": "FreeStorageSpace", "Namespace": "AWS/RDS", "Statistic": "Minimum",
+         "Period": 300, "EvaluationPeriods": 1, "Threshold": 21474836480.0, "ComparisonOperator": "LessThanThreshold", "StateValue": "ALARM",
+         "StateReason": "Threshold Crossed: 1 datapoint [1.89E10 (17/12/26 06:00:00)] was less than the threshold (2.147483648E10).",
+         "AlarmActions": [pager.format(r="eu-west-1")], "Dimensions": [{"Name": "DBInstanceIdentifier", "Value": "tienda-prod"}], "ActionsEnabled": True},
+        {"_acct": P, "_region": "us-east-1", "AlarmName": "canary-api-health-use1", "MetricName": "SuccessPercent", "Namespace": "CloudWatchSynthetics",
+         "Statistic": "Average", "Period": 300, "EvaluationPeriods": 1, "Threshold": 90.0, "ComparisonOperator": "LessThanThreshold", "StateValue": "OK", "StateReason": "",
+         "AlarmActions": [pager.format(r="us-east-1")], "Dimensions": [{"Name": "CanaryName", "Value": "api-health-use1"}], "ActionsEnabled": True},
+        {"_acct": P, "_region": "eu-west-1", "AlarmName": "sfn-order-fulfillment-failed", "MetricName": "ExecutionsFailed", "Namespace": "AWS/States", "Statistic": "Sum",
+         "Period": 300, "EvaluationPeriods": 1, "Threshold": 0.0, "ComparisonOperator": "GreaterThanThreshold", "StateValue": "INSUFFICIENT_DATA", "StateReason": "Insufficient Data",
+         "AlarmActions": [], "ActionsEnabled": False,
+         "Dimensions": [{"Name": "StateMachineArn", "Value": f"arn:aws:states:eu-west-1:{P}:stateMachine:order-fulfillment"}]},
+    ]
+    W["loggroups"] += [
+        {"_acct": P, "_region": "eu-west-1", "logGroupName": "/aws/rds/instance/tienda-prod/postgresql", "creationTime": t0, "retentionInDays": 30, "storedBytes": 41_223_112, "x-kind": "rds"},
+        {"_acct": P, "_region": "eu-west-1", "logGroupName": "/aws/apigateway/tienda-http-api", "creationTime": t0, "retentionInDays": 14, "storedBytes": 91_223_311, "x-kind": "apigw"},
+        {"_acct": P, "_region": "eu-west-1", "logGroupName": "/aws/vendedlogs/states/order-fulfillment", "creationTime": t0, "retentionInDays": 30, "storedBytes": 2_223_311, "x-kind": "sfn"},
+        {"_acct": P, "_region": "eu-west-1", "logGroupName": "/apigee/hybrid/runtime", "creationTime": t0, "retentionInDays": None, "storedBytes": 3_912_334_112, "x-kind": "apigee"},
+        {"_acct": N, "_region": "eu-west-1", "logGroupName": "/aws/lambda/tienda-thumbnailer", "creationTime": t0, "retentionInDays": None, "storedBytes": 1_120_334, "x-kind": "lambda"},
+    ]
+    # API Gateway (REST legacy + HTTP API con autorizador JWT de Keycloak)
+    W["restapis"] = [{"_acct": P, "_region": "eu-west-1", "id": sha("rest", 10), "name": "tienda-legacy-api", "createdDate": t0, "apiKeySource": "HEADER",
+                      "endpointConfiguration": {"types": ["REGIONAL"]}, "description": "API REST v1 (legacy, migrando a Apigee)",
+                      "x-resources": [{"id": sha("r0", 10), "path": "/"}, {"id": sha("r1", 10), "parentId": sha("r0", 10), "pathPart": "orders", "path": "/orders",
+                                                                           "resourceMethods": {"GET": {}, "POST": {}}},
+                                      {"id": sha("r2", 10), "parentId": sha("r1", 10), "pathPart": "{id}", "path": "/orders/{id}", "resourceMethods": {"GET": {}}}],
+                      "x-stages": [{"stageName": "prod", "deploymentId": sha("dep", 6), "tracingEnabled": False, "createdDate": t0,
+                                    "methodSettings": {"*/*": {"throttlingRateLimit": 100.0, "throttlingBurstLimit": 200, "loggingLevel": "ERROR", "metricsEnabled": True}}}]}]
+    W["httpapis"] = [{"_acct": P, "_region": "eu-west-1", "ApiId": sha("http", 10), "Name": "tienda-http-api", "ProtocolType": "HTTP",
+                      "ApiEndpoint": f"https://{sha('http', 10)}.execute-api.eu-west-1.amazonaws.com", "CreatedDate": t0, "RouteSelectionExpression": "$request.method $request.path",
+                      "x-routes": [{"RouteId": sha("rt1", 7), "RouteKey": "GET /v2/orders", "AuthorizationType": "JWT", "AuthorizerId": sha("auth", 6),
+                                    "AuthorizationScopes": ["orders:read"], "Target": "integrations/" + sha("int1", 7)},
+                                   {"RouteId": sha("rt2", 7), "RouteKey": "POST /v2/payments", "AuthorizationType": "JWT", "AuthorizerId": sha("auth", 6),
+                                    "AuthorizationScopes": ["payments:write"], "Target": "integrations/" + sha("int1", 7)},
+                                   {"RouteId": sha("rt3", 7), "RouteKey": "GET /v2/health", "AuthorizationType": "NONE", "Target": "integrations/" + sha("int1", 7)}],
+                      "x-integrations": [{"IntegrationId": sha("int1", 7), "IntegrationType": "HTTP_PROXY", "IntegrationMethod": "ANY",
+                                          "IntegrationUri": "https://api-euw1.tienda.example.com/{proxy}", "PayloadFormatVersion": "1.0", "TimeoutInMillis": 29000}],
+                      "x-authorizers": [{"AuthorizerId": sha("auth", 6), "AuthorizerType": "JWT", "Name": "keycloak-jwt", "IdentitySource": ["$request.header.Authorization"],
+                                         "JwtConfiguration": {"Audience": ["tienda-api"], "Issuer": "https://sso.tienda.example.com/realms/tienda"}}],
+                      "x-stages": [{"StageName": "$default", "AutoDeploy": True, "CreatedDate": t0, "DefaultRouteSettings": {"ThrottlingBurstLimit": 500, "ThrottlingRateLimit": 1000.0},
+                                    "AccessLogSettings": {"DestinationArn": f"arn:aws:logs:eu-west-1:{P}:log-group:/aws/apigateway/tienda-http-api"}}]}]
+    # RDS
+    for acct, ident, eng, ver, cls, multi, stor in ((P, "tienda-prod", "postgres", "15.5", "db.r6g.large", True, 200), (N, "tienda-pre", "postgres", "15.5", "db.t4g.medium", False, 50),
+                                                    (P, "keycloak-prod", "postgres", "14.11", "db.t4g.medium", True, 50), (N, "tienda-dev", "mysql", "8.0.36", "db.t4g.small", False, 20)):
+        W["rds"].append({"_acct": acct, "_region": "eu-west-1", "DBInstanceIdentifier": ident, "DBInstanceClass": cls, "Engine": eng, "EngineVersion": ver,
+                         "DBInstanceStatus": "available", "MasterUsername": "tienda_admin", "DBName": "tienda",
+                         "Endpoint": {"Address": f"{ident}.c9akciq32.eu-west-1.rds.amazonaws.com", "Port": 5432 if eng == "postgres" else 3306},
+                         "AllocatedStorage": stor, "StorageType": "gp3", "MultiAZ": multi, "AvailabilityZone": "eu-west-1a", "SecondaryAvailabilityZone": "eu-west-1b" if multi else None,
+                         "BackupRetentionPeriod": 7 if acct == P else 1, "PreferredBackupWindow": "02:00-02:30", "PreferredMaintenanceWindow": "sun:03:00-sun:04:00",
+                         "StorageEncrypted": acct == P, "KmsKeyId": f"arn:aws:kms:eu-west-1:{acct}:key/{det_uuid('kms' + acct + 'tienda-prod')}" if acct == P else None,
+                         "PubliclyAccessible": ident == "tienda-dev", "DeletionProtection": acct == P, "AutoMinorVersionUpgrade": True,
+                         "PerformanceInsightsEnabled": acct == P, "InstanceCreateTime": t0, "DBInstanceArn": f"arn:aws:rds:eu-west-1:{acct}:db:{ident}",
+                         "VpcSecurityGroups": [{"VpcSecurityGroupId": f"sg-0{sha(ident + 'rds', 16)}", "Status": "active"}], "x-free-gb": 17.6 if ident == "tienda-prod" else stor * 0.6})
+        for d in (1, 2, 3):
+            W["dbsnapshots"].append({"_acct": acct, "_region": "eu-west-1", "DBSnapshotIdentifier": f"rds:{ident}-{ago_iso(86400 * d)[:10]}-02-05",
+                                     "DBInstanceIdentifier": ident, "SnapshotCreateTime": ago_iso(86400 * d - 7500), "Engine": eng, "AllocatedStorage": stor,
+                                     "Status": "available", "SnapshotType": "automated", "Encrypted": acct == P, "PercentProgress": 100})
+    W["dbsnapshots"].append({"_acct": P, "_region": "eu-west-1", "DBSnapshotIdentifier": "tienda-prod-pre-upgrade-15", "DBInstanceIdentifier": "tienda-prod",
+                             "SnapshotCreateTime": ago_iso(86400 * 60), "Engine": "postgres", "AllocatedStorage": 200, "Status": "available", "SnapshotType": "manual",
+                             "Encrypted": True, "PercentProgress": 100})
+    # S3
+    for acct, b, ver, enc, pub in ((P, "tienda-prod-backups", "Enabled", "aws:kms", False), (P, "tienda-prod-logs", "Suspended", "AES256", False),
+                                   (P, "tienda-velero-backups", "Enabled", "aws:kms", False), (N, "tienda-terraform-state", "Enabled", "AES256", False),
+                                   (N, "tienda-nonprod-artifacts", None, "AES256", False), (N, "tienda-static-assets-dev", None, None, True)):
+        objs = {}
+        if b == "tienda-prod-backups":
+            objs = {f"rds/tienda-prod/{ago_iso(86400 * d)[:10]}.dump.gz": 1_831_224_000 + d * 1000 for d in range(1, 6)}
+            objs.update({f"mysql/aks-prod/tienda-{ago_iso(86400 * d)[:10]}.sql.gz": 41_220_000 + d for d in range(1, 4)})
+        elif b == "tienda-velero-backups":
+            objs = {f"backups/daily-{ago_iso(86400 * d)[:10].replace('-', '')}020000/velero-backup.json": 4_122 for d in range(1, 4)}
+        elif b == "tienda-terraform-state":
+            objs = {"platform/eks/terraform.tfstate": 381_223, "platform/network/terraform.tfstate": 120_445, "apigee/terraform.tfstate": 98_112}
+        elif b == "tienda-prod-logs":
+            objs = {f"alb/AWSLogs/{P}/elasticloadbalancing/eu-west-1/2026/12/1{d}/log.gz": 3_123_000 for d in range(0, 6)}
+        elif b == "tienda-static-assets-dev":
+            objs = {"index.html": 2_312, "assets/app.js": 812_331}
+        W["buckets"].append({"_acct": acct, "_region": "eu-west-1", "Name": b, "CreationDate": t0, "Versioning": ver, "Encryption": enc,
+                             "PublicAccessBlock": not pub,
+                             "Policy": _jd({"Version": "2012-10-17", "Statement": [{"Sid": "PublicRead", "Effect": "Allow", "Principal": "*", "Action": "s3:GetObject",
+                                                                                     "Resource": f"arn:aws:s3:::{b}/*"}]}) if pub else None,
+                             "Objects": {k: {"Size": v, "LastModified": ago_iso(86400), "ETag": '"' + sha(k, 32) + '"', "StorageClass": "STANDARD"} for k, v in objs.items()}})
+    # Secrets Manager / KMS
+    for acct, nm, val, rot in ((P, "prod/tienda/rds-master", {"username": "tienda_admin", "password": pw(24), "host": "tienda-prod.c9akciq32.eu-west-1.rds.amazonaws.com", "port": 5432}, True),
+                               (P, "prod/apigee/synchronizer-sa", {"type": "service_account", "project_id": "tienda-apigee", "private_key_id": sha("pk", 40)}, False),
+                               (P, "prod/keycloak/admin", {"username": "admin", "password": pw(20)}, False),
+                               (N, "nonprod/tienda/rds-master", {"username": "tienda_admin", "password": pw(24)}, False),
+                               (N, "nonprod/github/deploy-token", "ghp_" + pw(36), False)):
+        W["secrets"].append({"_acct": acct, "_region": "eu-west-1", "ARN": f"arn:aws:secretsmanager:eu-west-1:{acct}:secret:{nm}-{pw(6)}", "Name": nm,
+                             "RotationEnabled": rot, "RotationRules": {"AutomaticallyAfterDays": 30} if rot else None, "LastChangedDate": ago_iso(86400 * (20 if rot else 400)),
+                             "LastRotatedDate": ago_iso(86400 * 20) if rot else None, "KmsKeyId": f"alias/tienda-{'prod' if acct == P else 'nonprod'}",
+                             "CreatedDate": t0, "Description": "",
+                             "Versions": [{"VersionId": det_uuid(nm), "Stages": ["AWSCURRENT"], "Value": val if isinstance(val, str) else _jd(val), "CreatedDate": ago_iso(86400 * 20)}]})
+    for acct in (P, N):
+        for alias, rot in ((f"tienda-{'prod' if acct == P else 'nonprod'}", acct == P), ("eks-secrets", False)):
+            kid = det_uuid("kms" + acct + alias)
+            W["kms"].append({"_acct": acct, "_region": "eu-west-1", "KeyId": kid, "Arn": f"arn:aws:kms:eu-west-1:{acct}:key/{kid}",
+                             "Alias": f"alias/{alias}", "KeyState": "Enabled", "KeyUsage": "ENCRYPT_DECRYPT", "KeySpec": "SYMMETRIC_DEFAULT", "KeyManager": "CUSTOMER",
+                             "Description": f"CMK {alias}", "CreationDate": t0, "RotationEnabled": rot, "Enabled": True, "Origin": "AWS_KMS", "MultiRegion": False})
+    # ECR (espejo de registry.tienda.io + Apigee)
+    for acct in (P, N):
+        for repo in ("tienda/php-api", "tienda/webapp", "tienda/go-orders", "tienda/go-payments", "apigee/apigee-runtime"):
+            src = store.get("registry.repo", "registry.tienda.io/" + repo.split("/")[1]) or {"tags": {"1.12.1": {"digest": "sha256:" + sha(repo, 64), "pushed": t0, "size_mb": 410}}}
+            W["ecr"].append({"_acct": acct, "_region": "eu-west-1", "repositoryName": repo, "registryId": acct,
+                             "repositoryArn": f"arn:aws:ecr:eu-west-1:{acct}:repository/{repo}", "repositoryUri": f"{acct}.dkr.ecr.eu-west-1.amazonaws.com/{repo}",
+                             "createdAt": t0, "imageTagMutability": "IMMUTABLE" if acct == P else "MUTABLE", "imageScanningConfiguration": {"scanOnPush": acct == P},
+                             "encryptionConfiguration": {"encryptionType": "AES256"},
+                             "images": [{"imageTags": [t], "imageDigest": v["digest"], "imagePushedAt": v["pushed"], "imageSizeInBytes": v.get("size_mb", 100) * 1048576,
+                                         "x-findings": {"CRITICAL": 1 if (repo.endswith("php-api") and t.startswith("1.7")) else 0,
+                                                        "HIGH": int(sha(repo + t, 2), 16) % 4, "MEDIUM": int(sha(t, 2), 16) % 9}}
+                                        for t, v in src["tags"].items()]})
+    # Step Functions
+    W["sfn"] = [{"_acct": P, "_region": "eu-west-1", "stateMachineArn": f"arn:aws:states:eu-west-1:{P}:stateMachine:order-fulfillment", "name": "order-fulfillment",
+                 "type": "STANDARD", "creationDate": t0, "status": "ACTIVE", "roleArn": f"arn:aws:iam::{P}:role/sfn-order-fulfillment",
+                 "loggingConfiguration": {"level": "ERROR", "includeExecutionData": False},
+                 "definition": _jd({"Comment": "Pedido -> pago -> envío", "StartAt": "ValidateOrder", "States": {
+                     "ValidateOrder": {"Type": "Task", "Resource": "arn:aws:states:::lambda:invoke", "Parameters": {"FunctionName": "validate-order", "Payload.$": "$"}, "Next": "ChargePayment",
+                                       "Catch": [{"ErrorEquals": ["ValidationError"], "Next": "OrderRejected"}]},
+                     "ChargePayment": {"Type": "Task", "Resource": "arn:aws:states:::http:invoke", "Parameters": {"ApiEndpoint": "https://api.tienda.example.com/v1/payments", "Method": "POST"},
+                                       "Retry": [{"ErrorEquals": ["States.Timeout", "States.TaskFailed"], "IntervalSeconds": 2, "MaxAttempts": 3, "BackoffRate": 2.0}], "Next": "ShipOrder"},
+                     "ShipOrder": {"Type": "Task", "Resource": "arn:aws:states:::sqs:sendMessage",
+                                   "Parameters": {"QueueUrl": f"https://sqs.eu-west-1.amazonaws.com/{P}/shipping", "MessageBody.$": "$"}, "End": True},
+                     "OrderRejected": {"Type": "Fail", "Error": "OrderRejected", "Cause": "Pedido no válido"}}}, indent=2)},
+                {"_acct": P, "_region": "eu-west-1", "stateMachineArn": f"arn:aws:states:eu-west-1:{P}:stateMachine:nightly-db-snapshot", "name": "nightly-db-snapshot",
+                 "type": "STANDARD", "creationDate": t0, "status": "ACTIVE", "roleArn": f"arn:aws:iam::{P}:role/sfn-db-snapshot",
+                 "loggingConfiguration": {"level": "OFF", "includeExecutionData": False},
+                 "definition": _jd({"StartAt": "CreateSnapshot", "States": {"CreateSnapshot": {"Type": "Task", "Resource": "arn:aws:states:::aws-sdk:rds:createDBSnapshot",
+                                                                                               "Parameters": {"DbInstanceIdentifier": "tienda-prod", "DbSnapshotIdentifier.$": "$.name"},
+                                                                                               "End": True}}}, indent=2)}]
+    for i in range(1, 6):
+        st = "FAILED" if i == 2 else "SUCCEEDED"
+        W["executions"].append({"_acct": P, "_region": "eu-west-1", "executionArn": f"arn:aws:states:eu-west-1:{P}:execution:order-fulfillment:{det_uuid('ex' + str(i))}",
+                                "stateMachineArn": f"arn:aws:states:eu-west-1:{P}:stateMachine:order-fulfillment", "name": det_uuid("ex" + str(i)), "status": st,
+                                "startDate": ago_iso(3600 * i), "stopDate": ago_iso(3600 * i - 4), "input": _jd({"orderId": 1000 + i, "total": 49.9}),
+                                "output": None if st == "FAILED" else _jd({"orderId": 1000 + i, "shipped": True}),
+                                "x-failed-state": "ChargePayment" if st == "FAILED" else None,
+                                "error": "States.TaskFailed" if st == "FAILED" else None, "cause": "HTTP 503 from https://api.tienda.example.com/v1/payments" if st == "FAILED" else None})
+    # IAM
+    aws_managed = {
+        "AdministratorAccess": _pol(("Allow", "*", "*")), "ReadOnlyAccess": _pol(("Allow", ["*:Describe*", "*:Get*", "*:List*"], "*")),
+        "AmazonEKSClusterPolicy": _pol(("Allow", ["ec2:*", "elasticloadbalancing:*", "kms:DescribeKey"], "*")),
+        "AmazonEKSWorkerNodePolicy": _pol(("Allow", ["ec2:Describe*", "eks:DescribeCluster"], "*")),
+        "AmazonEKS_CNI_Policy": _pol(("Allow", ["ec2:AssignPrivateIpAddresses", "ec2:AttachNetworkInterface", "ec2:CreateNetworkInterface", "ec2:Describe*"], "*")),
+        "AmazonEC2ContainerRegistryReadOnly": _pol(("Allow", ["ecr:GetAuthorizationToken", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:Describe*", "ecr:List*"], "*")),
+        "service-role/AmazonEBSCSIDriverPolicy": _pol(("Allow", ["ec2:CreateVolume", "ec2:AttachVolume", "ec2:DetachVolume", "ec2:DeleteVolume", "ec2:CreateSnapshot", "ec2:Describe*"], "*")),
+        "AmazonS3ReadOnlyAccess": _pol(("Allow", ["s3:Get*", "s3:List*"], "*")), "AmazonS3FullAccess": _pol(("Allow", "s3:*", "*")),
+        "SecretsManagerReadWrite": _pol(("Allow", "secretsmanager:*", "*")), "CloudWatchAgentServerPolicy": _pol(("Allow", ["cloudwatch:PutMetricData", "logs:*"], "*")),
+        "AmazonRoute53FullAccess": _pol(("Allow", "route53:*", "*")), "AWSStepFunctionsFullAccess": _pol(("Allow", "states:*", "*")),
+    }
+    for acct in (P, N):
+        for n_, doc in aws_managed.items():
+            W["policies"].append({"_acct": acct, "_region": "global", "PolicyName": n_.split("/")[-1], "Arn": f"arn:aws:iam::aws:policy/{n_}",
+                                  "Path": "/service-role/" if "/" in n_ else "/", "Scope": "AWS", "DefaultVersionId": "v1", "CreateDate": "2015-02-06T18:39:46Z",
+                                  "IsAttachable": True, "Document": doc})
+        local = {
+            "ExternalDNSRoute53": _pol(("Allow", ["route53:ChangeResourceRecordSets"], "arn:aws:route53:::hostedzone/*"), ("Allow", ["route53:ListHostedZones", "route53:ListResourceRecordSets"], "*")),
+            "ApigeeSecretsRead": _pol(("Allow", ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"], f"arn:aws:secretsmanager:*:{acct}:secret:*/apigee/*"), ("Allow", "kms:Decrypt", "*")),
+            "VeleroBackup": _pol(("Allow", ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket"], ["arn:aws:s3:::tienda-velero-backups", "arn:aws:s3:::tienda-velero-backups/*"]),
+                                 ("Allow", ["ec2:CreateSnapshot", "ec2:DescribeSnapshots", "ec2:DescribeVolumes"], "*")),
+            "AWSLoadBalancerControllerIAMPolicy": _pol(("Allow", ["elasticloadbalancing:*", "ec2:Describe*", "ec2:AuthorizeSecurityGroupIngress", "acm:ListCertificates", "acm:DescribeCertificate"], "*")),
+            "DenyProdDataDelete": _pol(("Deny", ["rds:DeleteDBInstance", "s3:DeleteBucket", "kms:ScheduleKeyDeletion"], "*")),
+            "GitHubActionsDeploy": _pol(("Allow", ["ecr:*", "eks:DescribeCluster"], "*")),
+        }
+        for n_, doc in local.items():
+            W["policies"].append({"_acct": acct, "_region": "global", "PolicyName": n_, "Arn": f"arn:aws:iam::{acct}:policy/{n_}", "Path": "/", "Scope": "Local",
+                                  "DefaultVersionId": "v1", "CreateDate": t0, "IsAttachable": True, "Document": doc})
+
+        def role(name, trust, attached, path="/", desc=""):
+            W["roles"].append({"_acct": acct, "_region": "global", "RoleName": name, "RoleId": "AROA" + sha(acct + name, 17).upper(), "Path": path,
+                               "Arn": f"arn:aws:iam::{acct}:role{path}{name}", "CreateDate": t0, "MaxSessionDuration": 3600, "Description": desc,
+                               "AssumeRolePolicyDocument": trust, "AttachedPolicies": attached, "InlinePolicies": {}})
+
+        def svc_trust(svc):
+            return {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": svc}, "Action": "sts:AssumeRole"}]}
+
+        def irsa_trust(cluster, ns, sa):
+            rec = store.get("cloud.eks", cluster)
+            iss = f"oidc.eks.{rec['region']}.amazonaws.com/id/{rec['oidcId']}"
+            return {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Federated": f"arn:aws:iam::{acct}:oidc-provider/{iss}"},
+                                                            "Action": "sts:AssumeRoleWithWebIdentity",
+                                                            "Condition": {"StringEquals": {f"{iss}:sub": f"system:serviceaccount:{ns}:{sa}", f"{iss}:aud": "sts.amazonaws.com"}}}]}
+        saml = {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Federated": f"arn:aws:iam::{acct}:saml-provider/AWSSSO_{sha(acct, 16)}_DO_NOT_DELETE"},
+                                                        "Action": ["sts:AssumeRoleWithSAML", "sts:TagSession"]}]}
+        sso = "/aws-reserved/sso.amazonaws.com/eu-west-1/"
+        role(f"AWSReservedSSO_PlatformEngineer_{sha(acct, 16)}", saml,
+             ["arn:aws:iam::aws:policy/AdministratorAccess"] + ([f"arn:aws:iam::{acct}:policy/DenyProdDataDelete"] if acct == P else []), sso, "IAM Identity Center: PlatformEngineer")
+        role(f"AWSReservedSSO_ReadOnly_{sha(acct + 'ro', 16)}", saml, ["arn:aws:iam::aws:policy/ReadOnlyAccess"], sso, "IAM Identity Center: ReadOnly")
+        role(f"AWSReservedSSO_Developer_{sha(acct + 'dev', 16)}", saml,
+             ["arn:aws:iam::aws:policy/ReadOnlyAccess"] + (["arn:aws:iam::aws:policy/AmazonS3FullAccess"] if acct == N else []), sso, "IAM Identity Center: Developer")
+        role("eks-cluster-role", svc_trust("eks.amazonaws.com"), ["arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"])
+        role("eks-node-role", svc_trust("ec2.amazonaws.com"), ["arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy", "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy",
+                                                               "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"])
+        gh = {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Federated": f"arn:aws:iam::{acct}:oidc-provider/token.actions.githubusercontent.com"},
+                                                      "Action": "sts:AssumeRoleWithWebIdentity",
+                                                      "Condition": {"StringEquals": {"token.actions.githubusercontent.com:aud": "sts.amazonaws.com"},
+                                                                    "StringLike": {"token.actions.githubusercontent.com:sub": "repo:tienda/*:ref:refs/heads/main"}}}]}
+        role("github-actions-deploy", gh, [f"arn:aws:iam::{acct}:policy/GitHubActionsDeploy"], desc="OIDC de GitHub Actions (sin access keys)")
+        if acct == P:
+            role("sfn-order-fulfillment", svc_trust("states.amazonaws.com"), ["arn:aws:iam::aws:policy/AWSStepFunctionsFullAccess"])
+            role("sfn-db-snapshot", svc_trust("states.amazonaws.com"), [])
+        for cl, (cacct, _, _, _) in EKS_CLUSTERS.items():
+            if cacct != acct:
+                continue
+            role(f"apigee-runtime-irsa-{cl}", irsa_trust(cl, "apigee", "apigee-runtime"), [f"arn:aws:iam::{acct}:policy/ApigeeSecretsRead"])
+            role(f"apigee-synchronizer-irsa-{cl}", irsa_trust(cl, "apigee", "apigee-synchronizer"), [f"arn:aws:iam::{acct}:policy/ApigeeSecretsRead"])
+            role(f"aws-lbc-irsa-{cl}", irsa_trust(cl, "kube-system", "aws-load-balancer-controller"), [f"arn:aws:iam::{acct}:policy/AWSLoadBalancerControllerIAMPolicy"])
+            role(f"external-dns-irsa-{cl}", irsa_trust(cl, "kube-system", "external-dns"), [f"arn:aws:iam::{acct}:policy/ExternalDNSRoute53"])
+            role(f"ebs-csi-irsa-{cl}", irsa_trust(cl, "kube-system", "ebs-csi-controller-sa"), ["arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"])
+        W["oidc"].append({"_acct": acct, "_region": "global", "Url": "token.actions.githubusercontent.com", "ClientIDList": ["sts.amazonaws.com"],
+                          "ThumbprintList": ["6938fd4d98bab03faadb97b34396831e3780aea1"], "CreateDate": t0})
+        for cl, (cacct, reg, _, _) in EKS_CLUSTERS.items():
+            rec = store.get("cloud.eks", cl)
+            if cacct == acct and rec["oidcAssociated"]:
+                W["oidc"].append({"_acct": acct, "_region": "global", "Url": f"oidc.eks.{reg}.amazonaws.com/id/{rec['oidcId']}", "ClientIDList": ["sts.amazonaws.com"],
+                                  "ThumbprintList": ["9e99a48a9960b14926bb7f3b02e22da2b0ab7280"], "CreateDate": t0})
+        uname = "terraform-ci" if acct == N else "breakglass-admin"
+        W["users"].append({"_acct": acct, "_region": "global", "UserName": uname, "UserId": "AIDA" + sha(acct + "u", 17).upper(), "Path": "/",
+                           "Arn": f"arn:aws:iam::{acct}:user/{uname}", "CreateDate": ago_iso(86400 * 700),
+                           "AttachedPolicies": ["arn:aws:iam::aws:policy/AdministratorAccess"],
+                           "AccessKeys": [{"UserName": uname, "AccessKeyId": "AKIA" + sha(acct + "k", 16).upper(), "Status": "Active",
+                                           "CreateDate": ago_iso(86400 * (612 if acct == N else 30))}]})
+        W["budgets"].append({"_acct": acct, "_region": "global", "BudgetName": f"tienda-{'prod' if acct == P else 'nonprod'}-monthly", "BudgetType": "COST", "TimeUnit": "MONTHLY",
+                             "BudgetLimit": {"Amount": "18000.0" if acct == P else "4000.0", "Unit": "USD"}})
+    return W

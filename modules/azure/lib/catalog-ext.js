@@ -3,6 +3,7 @@
 // Las colecciones se guardan como arrays dentro de resource.properties[collection.key].
 
 import { cidrContains, cidrOverlaps, parseCidr, splitAddressSpaces } from "./network.js";
+import { COLLECTIONS_V3, EXTRA_CATEGORIES_V3, NEW_TYPES_V3, validateV3 } from "./catalog-v3.js";
 
 const VM_PRICES = {
   Standard_B2s: 38,
@@ -13,7 +14,7 @@ const VM_PRICES = {
 };
 const VM_SIZES = Object.keys(VM_PRICES);
 
-export const EXTRA_CATEGORIES = [{ id: "integration", icon: "queue", color: "#5c2d91" }];
+export const EXTRA_CATEGORIES = [{ id: "integration", icon: "queue", color: "#5c2d91" }, ...EXTRA_CATEGORIES_V3];
 
 // l: [es, en]
 const c = (key, l, kind = "text", extra = {}) => ({ key, l, kind, ...extra });
@@ -289,7 +290,10 @@ export const COLLECTIONS = {
       icon: "bolt",
       columns: [
         c("name", ["Nombre", "Name"], "text", { required: true }),
-        c("trigger", ["Desencadenador", "Trigger"], "select", { options: ["HTTP", "Timer", "Blob", "Queue", "Service Bus", "Event Grid", "Event Hub", "Cosmos DB"] }),
+        c("trigger", ["Desencadenador", "Trigger"], "select", {
+          options: ["HTTP", "Timer", "Blob", "Queue", "Service Bus", "Event Grid", "Event Hub", "Cosmos DB", "Kafka", "Durable orchestration", "Durable activity", "Durable entity", "Durable client (HTTP starter)"],
+        }),
+        c("source", ["Origen / programación", "Source / schedule"], "text", { placeholder: "0 */5 * * * * | orders | evh-telemetry" }),
         c("authLevel", ["Nivel de autorización", "Authorization level"], "select", { options: ["function", "anonymous", "admin"] }),
         c("enabled", ["Habilitada", "Enabled"], "toggle", { default: true }),
       ],
@@ -471,6 +475,7 @@ export const COLLECTIONS = {
       key: "records",
       l: ["Conjuntos de registros", "Record sets"],
       icon: "list",
+      uniqueBy: ["name", "type"],
       columns: [
         c("name", ["Nombre", "Name"], "text", { required: true, default: "@" }),
         c("type", ["Tipo", "Type"], "select", { options: ["A", "AAAA", "CNAME", "MX", "TXT", "NS", "SRV", "CAA"] }),
@@ -546,6 +551,8 @@ export const COLLECTIONS = {
         c("partitions", ["Particiones", "Partitions"], "number", { min: 1, max: 32, default: 4 }),
         c("retentionHours", ["Retención (horas)", "Retention (hours)"], "number", { min: 1, max: 168, default: 24 }),
         c("capture", ["Capture", "Capture"], "toggle"),
+        c("captureDestination", ["Destino de Capture", "Capture destination"], "text", { placeholder: "stdatalake/capture" }),
+        c("cleanupPolicy", ["Directiva de limpieza", "Cleanup policy"], "select", { options: ["Delete", "Compact"] }),
       ],
     },
   ],
@@ -589,6 +596,11 @@ export const COLLECTIONS = {
   ],
   redis: [],
 };
+
+// Etapa 3: colecciones nuevas (y adicionales para tipos existentes).
+for (const [typeKey, list] of Object.entries(COLLECTIONS_V3)) {
+  COLLECTIONS[typeKey] = [...(COLLECTIONS[typeKey] || []), ...list];
+}
 
 function priceOfVm(size) {
   return VM_PRICES[size] ?? 70;
@@ -656,7 +668,7 @@ export const NEW_TYPES = [
     },
     defaults: { kubernetesVersion: "1.30.4", tier: "Standard", nodeSize: "Standard_D2s_v3", nodeCount: 3, networkPlugin: "Azure CNI Overlay", entraRbac: true, privateCluster: false, monitoring: true },
     fields: [
-      { key: "kubernetesVersion", kind: "select", options: ["1.31.1", "1.30.4", "1.29.8"] },
+      { key: "kubernetesVersion", kind: "select", options: ["1.33.1", "1.32.5", "1.31.1", "1.30.4", "1.29.8"] },
       { key: "tier", kind: "select", options: ["Free", "Standard", "Premium"] },
       { key: "nodeSize", kind: "select", options: VM_SIZES },
       { key: "nodeCount", kind: "number" },
@@ -1029,6 +1041,7 @@ export const NEW_TYPES = [
       { key: "publicNetworkAccess", kind: "toggle" },
     ],
   },
+  ...NEW_TYPES_V3,
 ];
 
 /* ------------------------------------------------------------------ */
@@ -1070,6 +1083,12 @@ export function validateCollections(definition, properties, context = {}) {
         if (column.pattern && column.kind !== "number" && !new RegExp(column.pattern).test(String(value))) {
           return err(collection, `Valor no válido para «${column.l[0]}»: ${value}`, `Invalid value for «${column.l[1]}»: ${value}`);
         }
+      }
+      if (collection.uniqueBy) {
+        const k = collection.uniqueBy.map((field) => String(row?.[field] ?? "").toLowerCase()).join(" / ");
+        if (seen.has(k)) return err(collection, `Elemento duplicado: ${k}`, `Duplicate item: ${k}`);
+        seen.add(k);
+        continue;
       }
       const uniqueKey = definition.key === "nsg" ? `${row.direction}:${row.priority}` : String(row.name || "").toLowerCase();
       const nameKey = String(row.name || "").toLowerCase();
@@ -1151,7 +1170,7 @@ export function validateCollections(definition, properties, context = {}) {
       }
     }
   }
-  return null;
+  return validateV3(definition, properties || {}, context);
 }
 
 function err(collection, es, en) {

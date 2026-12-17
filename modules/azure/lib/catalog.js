@@ -2,6 +2,7 @@
 // Los valores "kind: select" usan valores técnicos reales de Azure (no se traducen).
 
 import { COLLECTIONS, EXTRA_CATEGORIES, NEW_TYPES } from "./catalog-ext.js";
+import { FIELD_EXTENSIONS } from "./catalog-v3.js";
 
 export const CATEGORIES = [
   { id: "compute", icon: "vm", color: "#0078d4" },
@@ -270,6 +271,13 @@ export const RESOURCE_TYPES = [
 // Colecciones del plano de datos (subrecursos) por tipo.
 for (const definition of RESOURCE_TYPES) {
   definition.collections = COLLECTIONS[definition.key] || [];
+  // Etapa 3: campos adicionales en tipos existentes (ADLS Gen2, complementos de AKS, Entra en SQL...).
+  const extension = FIELD_EXTENSIONS[definition.key];
+  if (extension) {
+    const known = new Set(definition.fields.map((field) => field.key));
+    definition.fields = [...definition.fields, ...extension.fields.filter((field) => !known.has(field.key))];
+    definition.defaults = { ...(definition.defaults || {}), ...extension.defaults };
+  }
 }
 
 const SKU_FIELDS = { vm: "size", plan: "tier", sql: "edition", keyvault: "skuName", acr: "skuName", loganalytics: "skuName" };

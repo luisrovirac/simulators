@@ -629,3 +629,1018 @@ def platform_files():
         for env in ("dev", "pre", "prod"):
             files.update(overlay(prov, env))
     return files
+
+
+# ============================================================================ IaC: Terraform
+# Repositorio ~/repos/infra-terraform (lo siembra cmds/iac.py de forma perezosa).
+INFRA_TF_FILES = {
+    "README.md": """# infra-terraform
+
+Infraestructura de la tienda como código (Terraform >= 1.6).
+
+```
+modules/
+  aks/   Clúster AKS + node pool de usuario (azurerm)
+  gke/   Clúster GKE privado + node pool (google)
+  vpc/   VPC AWS con subredes públicas/privadas (aws)
+  eks/   Clúster EKS + managed node group (aws)
+envs/
+  dev/      Azure dev    (backend local)                  -> todavía NO aplicado
+  prod/     Azure prod   (backend azurerm, estado remoto)  -> aplicado (¡cuidado!)
+  aws-dev/  AWS dev      (backend local)                   -> no valida: revisa variables
+  gcp-dev/  GCP dev      (backend local)
+```
+
+Flujo: `terraform init` -> `terraform fmt -check` -> `terraform validate` -> `terraform plan -out=tfplan` -> `terraform apply tfplan`.
+En prod el estado es remoto y con bloqueo (state lock). No apliques en prod sin plan revisado.
+""",
+    ".gitignore": ".terraform/\n*.tfstate\n*.tfstate.*\n*.tfplan\ntfplan\ncrash.log\n",
+    "modules/aks/variables.tf": """variable "name" {
+  description = "Nombre del clúster AKS"
+  type        = string
+}
+
+variable "location" {
+  type    = string
+  default = "westeurope"
+}
+
+variable "resource_group_name" {
+  type = string
+}
+
+variable "subnet_id" {
+  type = string
+}
+
+variable "kubernetes_version" {
+  type    = string
+  default = "1.29"
+}
+
+variable "system_node_count" {
+  type    = number
+  default = 2
+}
+
+variable "user_node_count" {
+  type    = number
+  default = 2
+}
+
+variable "vm_size" {
+  type    = string
+  default = "Standard_D4s_v5"
+}
+
+variable "log_analytics_workspace_id" {
+  type    = string
+  default = null
+}
+
+variable "tags" {
+  type    = map(string)
+  default = {}
+}
+""",
+    "modules/aks/main.tf": """resource "azurerm_kubernetes_cluster" "this" {
+  name                = var.name
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  dns_prefix          = var.name
+  kubernetes_version  = var.kubernetes_version
+  sku_tier            = "Standard"
+
+  default_node_pool {
+    name           = "system"
+    vm_size        = var.vm_size
+    node_count     = var.system_node_count
+    vnet_subnet_id = var.subnet_id
+  }
+
+  identity {
+    type = "SystemAssigned"
+  }
+
+  network_profile {
+    network_plugin = "azure"
+    network_policy = "calico"
+  }
+
+  tags = var.tags
+}
+
+resource "azurerm_kubernetes_cluster_node_pool" "user" {
+  name                  = "user"
+  kubernetes_cluster_id = azurerm_kubernetes_cluster.this.id
+  vm_size               = var.vm_size
+  node_count            = var.user_node_count
+  vnet_subnet_id        = var.subnet_id
+  mode                  = "User"
+  tags                  = var.tags
+}
+""",
+    "modules/aks/outputs.tf": """output "id" {
+  value = azurerm_kubernetes_cluster.this.id
+}
+
+output "name" {
+  value = azurerm_kubernetes_cluster.this.name
+}
+
+output "fqdn" {
+  value = azurerm_kubernetes_cluster.this.fqdn
+}
+
+output "kube_config_raw" {
+  value     = azurerm_kubernetes_cluster.this.kube_config_raw
+  sensitive = true
+}
+""",
+    "modules/gke/variables.tf": """variable "name" {
+  type = string
+}
+
+variable "project" {
+  type = string
+}
+
+variable "region" {
+  type    = string
+  default = "europe-west1"
+}
+
+variable "node_count" {
+  type    = number
+  default = 2
+}
+
+variable "machine_type" {
+  type    = string
+  default = "e2-standard-4"
+}
+""",
+    "modules/gke/main.tf": """resource "google_compute_network" "vpc" {
+  name                    = "${var.name}-vpc"
+  project                 = var.project
+  auto_create_subnetworks = false
+}
+
+resource "google_compute_subnetwork" "nodes" {
+  name          = "${var.name}-nodes"
+  project       = var.project
+  region        = var.region
+  network       = google_compute_network.vpc.id
+  ip_cidr_range = "10.30.0.0/20"
+}
+
+resource "google_container_cluster" "this" {
+  name                     = var.name
+  project                  = var.project
+  location                 = var.region
+  network                  = google_compute_network.vpc.id
+  subnetwork               = google_compute_subnetwork.nodes.id
+  remove_default_node_pool = true
+  initial_node_count       = 1
+
+  private_cluster_config {
+    enable_private_nodes    = true
+    enable_private_endpoint = false
+    master_ipv4_cidr_block  = "172.16.0.0/28"
+  }
+}
+
+resource "google_container_node_pool" "default" {
+  name       = "default-pool"
+  project    = var.project
+  location   = var.region
+  cluster    = google_container_cluster.this.name
+  node_count = var.node_count
+
+  node_config {
+    machine_type = var.machine_type
+  }
+}
+""",
+    "modules/gke/outputs.tf": """output "endpoint" {
+  value = google_container_cluster.this.endpoint
+}
+
+output "name" {
+  value = google_container_cluster.this.name
+}
+""",
+    "modules/vpc/variables.tf": """variable "name" {
+  type = string
+}
+
+variable "cidr" {
+  type    = string
+  default = "10.40.0.0/16"
+}
+
+variable "azs" {
+  type    = list(string)
+  default = ["eu-west-1a", "eu-west-1b"]
+}
+""",
+    "modules/vpc/main.tf": """resource "aws_vpc" "this" {
+  cidr_block           = var.cidr
+  enable_dns_hostnames = true
+  tags = {
+    Name = var.name
+  }
+}
+
+resource "aws_subnet" "private" {
+  count             = length(var.azs)
+  vpc_id            = aws_vpc.this.id
+  cidr_block        = cidrsubnet(var.cidr, 4, count.index)
+  availability_zone = var.azs[count.index]
+  tags = {
+    Name                              = "${var.name}-private-${count.index}"
+    "kubernetes.io/role/internal-elb" = "1"
+  }
+}
+
+resource "aws_subnet" "public" {
+  count                   = length(var.azs)
+  vpc_id                  = aws_vpc.this.id
+  cidr_block              = cidrsubnet(var.cidr, 4, count.index + 8)
+  availability_zone       = var.azs[count.index]
+  map_public_ip_on_launch = true
+  tags = {
+    Name = "${var.name}-public-${count.index}"
+  }
+}
+
+resource "aws_internet_gateway" "this" {
+  vpc_id = aws_vpc.this.id
+}
+""",
+    "modules/vpc/outputs.tf": """output "vpc_id" {
+  value = aws_vpc.this.id
+}
+
+output "private_subnet_ids" {
+  value = aws_subnet.private[*].id
+}
+
+output "public_subnet_ids" {
+  value = aws_subnet.public[*].id
+}
+""",
+    "modules/eks/variables.tf": """variable "name" {
+  type = string
+}
+
+variable "kubernetes_version" {
+  type    = string
+  default = "1.29"
+}
+
+variable "subnet_ids" {
+  type = list(string)
+}
+
+variable "desired_size" {
+  type    = number
+  default = 2
+}
+""",
+    "modules/eks/main.tf": """resource "aws_iam_role" "cluster" {
+  name = "${var.name}-cluster-role"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Action    = "sts:AssumeRole"
+      Effect    = "Allow"
+      Principal = { Service = "eks.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_role" "nodes" {
+  name = "${var.name}-node-role"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Action    = "sts:AssumeRole"
+      Effect    = "Allow"
+      Principal = { Service = "ec2.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_eks_cluster" "this" {
+  name     = var.name
+  version  = var.kubernetes_version
+  role_arn = aws_iam_role.cluster.arn
+
+  vpc_config {
+    subnet_ids              = var.subnet_ids
+    endpoint_public_access  = true
+    endpoint_private_access = true
+  }
+}
+
+resource "aws_eks_node_group" "default" {
+  cluster_name    = aws_eks_cluster.this.name
+  node_group_name = "default"
+  node_role_arn   = aws_iam_role.nodes.arn
+  subnet_ids      = var.subnet_ids
+  instance_types  = ["m6i.large"]
+
+  scaling_config {
+    desired_size = var.desired_size
+    min_size     = 1
+    max_size     = 5
+  }
+}
+""",
+    "modules/eks/outputs.tf": """output "cluster_name" {
+  value = aws_eks_cluster.this.name
+}
+
+output "endpoint" {
+  value = aws_eks_cluster.this.endpoint
+}
+""",
+    # ---------------------------------------------------------------- envs/dev (Azure, backend local)
+    "envs/dev/versions.tf": """terraform {
+  required_version = ">= 1.6.0"
+
+  required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 3.100"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
+  }
+}
+
+provider "azurerm" {
+  features {}
+}
+""",
+    "envs/dev/variables.tf": """variable "env" {
+  description = "Entorno (dev, pre o prod)"
+  type        = string
+
+  validation {
+    condition     = contains(["dev", "pre", "prod"], var.env)
+    error_message = "env debe ser dev, pre o prod."
+  }
+}
+
+variable "location" {
+  type    = string
+  default = "westeurope"
+}
+
+variable "aks_node_count" {
+  type    = number
+  default = 1
+}
+
+variable "owner" {
+  type    = string
+  default = "plataforma"
+}
+""",
+    "envs/dev/main.tf": """locals {
+  prefix = "tienda-${var.env}"
+  tags = {
+    env        = var.env
+    owner      = var.owner
+    managed_by = "terraform"
+  }
+}
+
+resource "azurerm_resource_group" "main" {
+  name     = "rg-${local.prefix}"
+  location = var.location
+  tags     = local.tags
+}
+
+resource "azurerm_virtual_network" "main" {
+  name = "vnet-${local.prefix}"
+  location = azurerm_resource_group.main.location
+  resource_group_name = azurerm_resource_group.main.name
+  address_space = ["10.10.0.0/16"]
+  tags = local.tags
+}
+
+resource "azurerm_subnet" "aks" {
+  name                 = "snet-aks"
+  resource_group_name  = azurerm_resource_group.main.name
+  virtual_network_name = azurerm_virtual_network.main.name
+  address_prefixes     = ["10.10.0.0/20"]
+}
+
+resource "random_string" "sa" {
+  length  = 6
+  special = false
+  upper   = false
+}
+
+resource "azurerm_storage_account" "logs" {
+  name                     = "sttienda${var.env}${random_string.sa.result}"
+  resource_group_name      = azurerm_resource_group.main.name
+  location                 = azurerm_resource_group.main.location
+  account_tier             = "Standard"
+  account_replication_type = "LRS"
+  min_tls_version          = "TLS1_2"
+  tags                     = local.tags
+}
+
+resource "azurerm_log_analytics_workspace" "main" {
+  name                = "log-${local.prefix}"
+  location            = azurerm_resource_group.main.location
+  resource_group_name = azurerm_resource_group.main.name
+  sku                 = "PerGB2018"
+  retention_in_days   = 30
+  tags                = local.tags
+}
+
+module "aks" {
+  source = "../../modules/aks"
+
+  name                       = "aks-${local.prefix}"
+  location                   = var.location
+  resource_group_name        = azurerm_resource_group.main.name
+  subnet_id                  = azurerm_subnet.aks.id
+  system_node_count          = var.aks_node_count
+  user_node_count            = var.aks_node_count
+  vm_size                    = "Standard_D2s_v5"
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
+  tags                       = local.tags
+}
+""",
+    "envs/dev/outputs.tf": """output "resource_group" {
+  value = azurerm_resource_group.main.name
+}
+
+output "aks_name" {
+  value = module.aks.name
+}
+
+output "aks_fqdn" {
+  value = module.aks.fqdn
+}
+
+output "kube_config" {
+  value     = module.aks.kube_config_raw
+  sensitive = true
+}
+
+output "storage_account" {
+  value = azurerm_storage_account.logs.name
+}
+""",
+    "envs/dev/terraform.tfvars": 'env      = "dev"\nlocation = "westeurope"\n',
+    # ---------------------------------------------------------------- envs/prod (Azure, backend remoto)
+    "envs/prod/versions.tf": """terraform {
+  required_version = ">= 1.6.0"
+
+  required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 3.100"
+    }
+  }
+
+  backend "azurerm" {
+    resource_group_name  = "rg-tienda-tfstate"
+    storage_account_name = "sttiendatfstate"
+    container_name       = "tfstate"
+    key                  = "prod/infra.tfstate"
+  }
+}
+
+provider "azurerm" {
+  features {}
+}
+""",
+    "envs/prod/variables.tf": """variable "location" {
+  type    = string
+  default = "westeurope"
+}
+
+variable "aks_node_count" {
+  type    = number
+  default = 3
+}
+""",
+    "envs/prod/main.tf": """locals {
+  tags = {
+    env        = "prod"
+    owner      = "plataforma"
+    managed_by = "terraform"
+  }
+}
+
+resource "azurerm_resource_group" "main" {
+  name     = "rg-tienda-prod"
+  location = var.location
+  tags     = local.tags
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "azurerm_virtual_network" "main" {
+  name                = "vnet-tienda-prod"
+  location            = azurerm_resource_group.main.location
+  resource_group_name = azurerm_resource_group.main.name
+  address_space       = ["10.20.0.0/16"]
+  tags                = local.tags
+}
+
+resource "azurerm_subnet" "aks" {
+  name                 = "snet-aks"
+  resource_group_name  = azurerm_resource_group.main.name
+  virtual_network_name = azurerm_virtual_network.main.name
+  address_prefixes     = ["10.20.0.0/20"]
+}
+
+# Grupo de recursos heredado: se creó a mano en el portal hace años.
+# Para gestionarlo con Terraform hay que IMPORTARLO (terraform import o bloque import {}).
+resource "azurerm_resource_group" "legacy" {
+  name     = "rg-tienda-legacy"
+  location = "westeurope"
+  tags     = local.tags
+}
+
+module "aks" {
+  source = "../../modules/aks"
+
+  name                = "aks-tienda-prod"
+  location            = var.location
+  resource_group_name = azurerm_resource_group.main.name
+  subnet_id           = azurerm_subnet.aks.id
+  system_node_count   = var.aks_node_count
+  user_node_count     = var.aks_node_count
+  tags                = local.tags
+}
+""",
+    "envs/prod/outputs.tf": """output "aks_name" {
+  value = module.aks.name
+}
+
+output "aks_fqdn" {
+  value = module.aks.fqdn
+}
+""",
+    # ---------------------------------------------------------------- envs/aws-dev
+    "envs/aws-dev/versions.tf": """terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.40"
+    }
+  }
+}
+
+provider "aws" {
+  region = var.region
+}
+""",
+    "envs/aws-dev/variables.tf": """variable "name" {
+  type    = string
+  default = "tienda-dev"
+}
+""",
+    "envs/aws-dev/main.tf": """module "vpc" {
+  source = "../../modules/vpc"
+
+  name = var.name
+  cidr = "10.40.0.0/16"
+  azs  = ["${var.region}a", "${var.region}b"]
+}
+
+module "eks" {
+  source = "../../modules/eks"
+
+  name         = "eks-${var.name}"
+  subnet_ids   = module.vpc.private_subnet_ids
+  desired_size = 2
+}
+
+resource "aws_s3_bucket" "artifacts" {
+  bucket = "${var.name}-artifacts"
+}
+
+resource "aws_security_group" "bastion" {
+  name   = "${var.name}-bastion"
+  vpc_id = module.vpc.vpc_id
+
+  ingress {
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+""",
+    "envs/aws-dev/outputs.tf": """output "eks_endpoint" {
+  value = module.eks.endpoint
+}
+""",
+    # ---------------------------------------------------------------- envs/gcp-dev
+    "envs/gcp-dev/versions.tf": """terraform {
+  required_providers {
+    google = {
+      source  = "hashicorp/google"
+      version = ">= 5.30, < 6.0"
+    }
+  }
+}
+
+provider "google" {
+  project = var.project
+  region  = "europe-west1"
+}
+""",
+    "envs/gcp-dev/variables.tf": """variable "project" {
+  type    = string
+  default = "tienda-dev-412010"
+}
+""",
+    "envs/gcp-dev/main.tf": """module "gke" {
+  source = "../../modules/gke"
+
+  name       = "gke-tienda-dev"
+  project    = var.project
+  node_count = 1
+}
+""",
+    "envs/gcp-dev/outputs.tf": """output "gke_endpoint" {
+  value = module.gke.endpoint
+}
+""",
+}
+
+
+# ============================================================================ IaC: Ansible
+ANSIBLE_OPS_FILES = {
+    ".gitignore": "collections/ansible_collections/\n*.retry\n.vault_pass*\n__pycache__/\n",
+    "README.md": """# ansible-ops
+
+Automatización de los servidores Linux del laboratorio (ver `ssh <servidor>`).
+
+```
+ansible.cfg                     inventario por defecto, roles y colecciones locales
+inventories/lab/hosts.ini       grupos web, app, db, oracle, sap; rhel y linux agrupan
+inventories/lab/group_vars/     variables por grupo (db/vault.yml está cifrado con ansible-vault)
+playbooks/site.yml              todo (common + web + db)
+playbooks/common.yml            baseline: chrony, motd, paquetes base, usuario ops
+playbooks/web.yml               nginx en los frontales
+playbooks/db.yml                PostgreSQL (necesita la contraseña de vault)
+playbooks/hardening.yml         sysctl + sshd (necesita la colección ansible.posix)
+collections/requirements.yml    ansible-galaxy collection install -r collections/requirements.yml
+```
+
+Antes de empezar (una sola vez):
+
+    ssh-keygen -t ed25519 -N '' -f ~/.ssh/id_ed25519      # Ansible entra por SSH con tu clave
+    # ansible.cfg usa vault_password_file = ~/.vault_pass.txt; la contraseña está en HashiCorp Vault
+    # (ver ~/platform/README.md para VAULT_ADDR y el login userpass):
+    vault kv get -field=password secret/ansible/vault > ~/.vault_pass.txt
+    chmod 600 ~/.vault_pass.txt
+
+Primeros pasos:
+
+    cd ~/repos/ansible-ops
+    ansible all -m ping                            # rhel9-app02 no responde: ¿qué harías?
+    ansible-inventory --graph
+    ansible-playbook playbooks/common.yml --check --diff
+    ansible-playbook playbooks/common.yml          # y una segunda vez: changed=0 (idempotencia)
+    ansible-vault view inventories/lab/group_vars/db/vault.yml
+    ansible-lint
+
+Ansible Automation Platform (AWX): ver ~/repos/ansible-ops/AAP.md
+""",
+    "ansible.cfg": """[defaults]
+inventory = inventories/lab/hosts.ini
+roles_path = roles
+collections_path = ./collections
+vault_password_file = ~/.vault_pass.txt
+host_key_checking = False
+retry_files_enabled = False
+stdout_callback = default
+forks = 10
+
+[privilege_escalation]
+become_method = sudo
+""",
+    "inventories/lab/hosts.ini": """# Inventario del laboratorio Linux
+[web]
+deb12-web01 ansible_host=10.20.0.15 ansible_user=admin
+
+[app]
+rhel9-app01 ansible_host=10.20.0.11
+rhel9-app02 ansible_host=10.20.0.31
+
+[db]
+rhel8-db01 ansible_host=10.20.0.12
+
+[oracle]
+ol8-ora01 ansible_host=10.20.0.13
+
+[sap]
+sles15-sap01 ansible_host=10.20.0.14
+
+[rhel:children]
+app
+db
+oracle
+
+[linux:children]
+web
+rhel
+sap
+
+[rhel:vars]
+ansible_user=cloud-user
+""",
+    "inventories/lab/group_vars/all.yml": """---
+ntp_servers:
+  - 0.europe.pool.ntp.org
+  - 1.europe.pool.ntp.org
+ops_user: ops
+base_packages:
+  - vim
+  - curl
+  - tmux
+motd_owner: Equipo Plataforma
+""",
+    "inventories/lab/group_vars/web.yml": """---
+nginx_worker_processes: auto
+nginx_server_name: www.tienda.example.com
+nginx_upstream: 10.20.0.11:8080
+""",
+    "inventories/lab/group_vars/db/vars.yml": """---
+pg_listen: "*"
+pg_allowed_cidr: 10.20.0.0/24
+pg_app_user: tienda
+pg_app_password: "{{ vault_pg_app_password }}"
+""",
+    # inventories/lab/group_vars/db/vault.yml lo genera cmds/iac.py cifrado con la contraseña sembrada en Vault
+    "inventories/lab/host_vars/rhel9-app01.yml": """---
+motd_role: Servidor de aplicaciones (JBoss EAP)
+""",
+    "collections/requirements.yml": """---
+collections:
+  - name: ansible.posix
+    version: ">=1.5.0"
+  - name: community.general
+    version: ">=8.0.0"
+""",
+    "playbooks/site.yml": """---
+- import_playbook: common.yml
+- import_playbook: web.yml
+- import_playbook: db.yml
+""",
+    "playbooks/common.yml": """---
+- name: Baseline común de servidores Linux
+  hosts: linux
+  become: true
+  roles:
+    - common
+""",
+    "playbooks/web.yml": """---
+- name: Frontales web nginx
+  hosts: web
+  become: true
+  roles:
+    - nginx
+""",
+    "playbooks/db.yml": """---
+- name: Servidores PostgreSQL
+  hosts: db
+  become: true
+  roles:
+    - postgresql
+""",
+    "playbooks/hardening.yml": """---
+- name: Hardening de RHEL
+  hosts: rhel
+  become: true
+  tasks:
+    - name: Parámetros de red seguros
+      ansible.posix.sysctl:
+        name: "{{ item.name }}"
+        value: "{{ item.value }}"
+        sysctl_file: /etc/sysctl.d/90-hardening.conf
+        reload: true
+      loop:
+        - { name: net.ipv4.conf.all.accept_redirects, value: "0" }
+        - { name: net.ipv4.conf.all.send_redirects, value: "0" }
+        - { name: net.ipv4.tcp_syncookies, value: "1" }
+
+    - name: Prohibir login de root por SSH
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^#?PermitRootLogin'
+        line: PermitRootLogin no
+        validate: /usr/sbin/sshd -t -f %s
+      notify: Reiniciar sshd
+
+  handlers:
+    - name: Reiniciar sshd
+      ansible.builtin.service:
+        name: sshd
+        state: restarted
+""",
+    "roles/common/defaults/main.yml": """---
+chrony_conf: /etc/chrony.conf
+motd_role: Servidor Linux
+""",
+    "roles/common/tasks/main.yml": """---
+- name: Paquetes base
+  ansible.builtin.package:
+    name: "{{ base_packages }}"
+    state: present
+
+- name: Ruta de chrony según la familia
+  ansible.builtin.set_fact:
+    chrony_conf: /etc/chrony/chrony.conf
+    chrony_service: chrony
+  when: ansible_os_family == "Debian"
+
+- name: Configurar chrony
+  ansible.builtin.template:
+    src: chrony.conf.j2
+    dest: "{{ chrony_conf }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar chrony
+
+- name: Mensaje del día
+  ansible.builtin.template:
+    src: motd.j2
+    dest: /etc/motd
+    mode: "0644"
+
+- name: Usuario de operaciones
+  ansible.builtin.user:
+    name: "{{ ops_user }}"
+    shell: /bin/bash
+    groups: "{{ 'sudo' if ansible_os_family == 'Debian' else 'wheel' }}"
+    append: true
+
+- name: chrony arrancado y habilitado
+  ansible.builtin.service:
+    name: "{{ chrony_service | default('chronyd') }}"
+    state: started
+    enabled: true
+""",
+    "roles/common/handlers/main.yml": """---
+- name: Reiniciar chrony
+  ansible.builtin.service:
+    name: "{{ chrony_service | default('chronyd') }}"
+    state: restarted
+""",
+    "roles/common/templates/chrony.conf.j2": """# {{ ansible_managed | default('Gestionado por Ansible') }}
+{% for server in ntp_servers %}
+server {{ server }} iburst
+{% endfor %}
+driftfile /var/lib/chrony/drift
+makestep 1.0 3
+rtcsync
+logdir /var/log/chrony
+""",
+    "roles/common/templates/motd.j2": """
+  {{ inventory_hostname }} - {{ motd_role }}
+  {{ ansible_distribution }} {{ ansible_distribution_version }} ({{ ansible_default_ipv4.address }})
+  Responsable: {{ motd_owner }}. Acceso auditado.
+
+""",
+    "roles/nginx/defaults/main.yml": """---
+nginx_worker_processes: auto
+nginx_listen_port: 80
+""",
+    "roles/nginx/tasks/main.yml": """---
+- name: Instalar nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    update_cache: true
+
+- name: Configuración global
+  ansible.builtin.lineinfile:
+    path: /etc/nginx/nginx.conf
+    regexp: '^worker_processes'
+    line: "worker_processes {{ nginx_worker_processes }};"
+    create: true
+    mode: "0644"
+  notify: Recargar nginx
+
+- name: Virtual host de la tienda
+  ansible.builtin.template:
+    src: tienda.conf.j2
+    dest: /etc/nginx/sites-available/tienda.conf
+    mode: "0644"
+  notify: Recargar nginx
+
+- name: Activar el virtual host
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/tienda.conf
+    dest: /etc/nginx/sites-enabled/tienda.conf
+    state: link
+
+- name: nginx arrancado
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true
+""",
+    "roles/nginx/handlers/main.yml": """---
+- name: Recargar nginx
+  ansible.builtin.service:
+    name: nginx
+    state: reloaded
+""",
+    "roles/nginx/templates/tienda.conf.j2": """# {{ ansible_managed | default('Gestionado por Ansible') }}
+upstream tienda_app {
+    server {{ nginx_upstream }};
+}
+
+server {
+    listen {{ nginx_listen_port }};
+    server_name {{ nginx_server_name }};
+
+    location / {
+        proxy_pass http://tienda_app;
+        proxy_set_header Host $host;
+    }
+}
+""",
+    "roles/nginx/meta/main.yml": """---
+galaxy_info:
+  role_name: nginx
+  author: plataforma
+  description: nginx para los frontales de la tienda
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions: [bookworm]
+dependencies: []
+""",
+    "roles/postgresql/defaults/main.yml": """---
+pg_version: 15
+pg_data: /var/lib/pgsql/data
+""",
+    "roles/postgresql/tasks/main.yml": """---
+- name: Instalar PostgreSQL
+  ansible.builtin.dnf:
+    name:
+      - postgresql-server
+      - python3-psycopg2
+    state: present
+
+- name: Inicializar el clúster de datos (solo la primera vez)
+  ansible.builtin.command: postgresql-setup --initdb
+  args:
+    creates: "{{ pg_data }}/PG_VERSION"
+
+- name: Acceso desde la red de aplicaciones
+  ansible.builtin.template:
+    src: pg_hba.conf.j2
+    dest: "{{ pg_data }}/pg_hba.conf"
+    owner: postgres
+    group: postgres
+    mode: "0600"
+  notify: Recargar postgresql
+
+- name: Contraseña de la aplicación (desde vault)
+  ansible.builtin.copy:
+    content: "{{ pg_app_user }}:{{ pg_app_password }}\\n"
+    dest: /root/.pg_app_credentials
+    mode: "0600"
+  no_log: true
+
+- name: PostgreSQL arrancado
+  ansible.builtin.service:
+    name: postgresql
+    state: started
+    enabled: true
+""",
+    "roles/postgresql/handlers/main.yml": """---
+- name: Recargar postgresql
+  ansible.builtin.service:
+    name: postgresql
+    state: reloaded
+""",
+    "roles/postgresql/templates/pg_hba.conf.j2": """# {{ ansible_managed | default('Gestionado por Ansible') }}
+local   all   postgres                 peer
+host    all   all       127.0.0.1/32   scram-sha-256
+host    all   {{ pg_app_user }}  {{ pg_allowed_cidr }}  scram-sha-256
+""",
+}

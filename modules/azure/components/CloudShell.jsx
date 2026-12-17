@@ -6,6 +6,7 @@ import { Modal } from "./Ui";
 import { useI18n } from "@/app/providers";
 import { useSession } from "./Session";
 import { apiFetch } from "@/lib/client";
+import { V3_AUTOCOMPLETE, V3_HELP, runAzV3 } from "@/lib/cli-v3";
 
 const AUTOCOMPLETE_COMMANDS = [
   "help",
@@ -65,6 +66,8 @@ const AUTOCOMPLETE_COMMANDS = [
   "az storage container list --account-name stprodcontoso01",
   "az storage container create --account-name stprodcontoso01 -n uploads --public-access off",
   "az resource move -n disk-old-sql-data --destination-group rg-lab-sandbox",
+  "az storage account create -n stlakelab01 -g rg-lab-sandbox --sku Standard_ZRS --hns true",
+  ...V3_AUTOCOMPLETE,
 ];
 
 const LIST_TYPES = {
@@ -269,13 +272,14 @@ export default function CloudShell({ open, onClose }) {
         { kind: "muted", text: "  az graph query -q \"<KQL>\"  ·  az aks|functionapp|cosmosdb|containerapp|redis|vmss list" },
         { kind: "muted", text: "  az network vnet subnet list|create  ·  az network nsg rule list|create  ·  az resource move" },
         { kind: "muted", text: "  az keyvault secret list|set  ·  az storage container list|create  ·  az backup vault list" },
+        ...V3_HELP.map((text) => ({ kind: "muted", text })),
         { kind: "muted", text: "  Tips: ArrowUp/ArrowDown for history, Tab for autocomplete, -o json for JSON output." },
         { kind: "blank", text: "" },
       ]);
       return;
     }
 
-    if (cmd0 !== "az") {
+    if (!["az", "databricks", "func", "gh"].includes(cmd0)) {
       print([{ kind: "out", text: t("cs.notFound") }, { kind: "muted", text: t("cs.tryHelp") }, { kind: "blank", text: "" }]);
       return;
     }
@@ -528,7 +532,13 @@ export default function CloudShell({ open, onClose }) {
               resourceGroupId: rgObj.id,
               location: String(locFlag || rgObj.location),
               sku,
-              properties: { perf, replication, kind: "StorageV2", accessTier: "Hot" },
+              properties: {
+                perf,
+                replication,
+                kind: "StorageV2",
+                accessTier: "Hot",
+                isHnsEnabled: ["true", "yes", "1"].includes(String(flags.hns ?? flags["enable-hierarchical-namespace"] ?? "").toLowerCase()) || flags.hns === true,
+              },
             }),
           });
           print([...formatJson(created.item), { kind: "blank", text: "" }]);
@@ -916,6 +926,10 @@ export default function CloudShell({ open, onClose }) {
           return;
         }
       }
+
+      // Etapa 3: Databricks, App Configuration, Entra ID, Event Hubs, Monitor, SQL, AKS, ARO, DevOps...
+      const handled = await runAzV3({ cmd0, positional, flags, outputMode, print, renderOutput, formatJson, apiFetch, notFound, findGroup, patchCollection });
+      if (handled) return;
 
       print([{ kind: "out", text: t("cs.notFound") }, { kind: "muted", text: t("cs.tryHelp") }, { kind: "blank", text: "" }]);
     } catch (err) {

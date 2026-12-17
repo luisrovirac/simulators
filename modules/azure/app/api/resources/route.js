@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { fail, guard, logActivity, ok, parseTags, str, tagsToJson } from "@/lib/api";
 import { RESOURCE_TYPES, deriveSku, getType, monthlyCost, safeProps, safeTags } from "@/lib/catalog";
 import { validateCollections } from "@/lib/catalog-ext";
+import { resourceLookup } from "@/lib/catalog-v3";
 import { checkLocks, enforcePolicies } from "@/lib/governance";
 
 const CREATE_OPERATIONS = {
@@ -120,6 +121,8 @@ export async function POST(request) {
   const invalid = validateCollections(definition, baseProps, {
     vnets: loadVnets(db, tid),
     selfId: null,
+    location,
+    lookup: resourceLookup(db, tid),
   });
   if (invalid) return fail("validation", 400, { message: invalid.message });
 

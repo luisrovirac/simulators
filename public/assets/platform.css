@@ -14,6 +14,7 @@
   --ok: #12b76a;
   --azure: #0a7ad6;
   --gcp: #ea4335;
+  --aws: #ff9900;
   --terminal: #16a34a;
   --tests: #8b5cf6;
   /* superficies y detalles que cambian con el tema */
@@ -30,6 +31,7 @@
   --shadow: 0 20px 60px rgba(16, 24, 40, .25);
   --tag-azure-bg: #e3f1fc; --tag-azure: #0a5ea8;
   --tag-gcp-bg: #fde8e6; --tag-gcp: #b42318;
+  --tag-aws-bg: #fff1dc; --tag-aws: #9a5b00;
   --tag-terminal-bg: #e3f6e9; --tag-terminal: #0e7a37;
   --tag-tests-bg: #efe9fe; --tag-tests: #6d3fd6;
   --radius: 10px;
@@ -62,6 +64,7 @@
   --shadow: 0 20px 60px rgba(0, 0, 0, .6);
   --tag-azure-bg: rgba(10, 122, 214, .2); --tag-azure: #7cc0f5;
   --tag-gcp-bg: rgba(234, 67, 53, .2); --tag-gcp: #f79a91;
+  --tag-aws-bg: rgba(255, 153, 0, .2); --tag-aws: #ffc266;
   --tag-terminal-bg: rgba(22, 163, 74, .2); --tag-terminal: #6ee39a;
   --tag-tests-bg: rgba(139, 92, 246, .22); --tag-tests: #c4adfd;
   color-scheme: dark;
@@ -121,6 +124,7 @@ a { color: var(--accent); }
 .mod-ico svg { width: 19px; height: 19px; }
 .mod-ico.azure { background: var(--azure); }
 .mod-ico.gcp { background: linear-gradient(135deg, #4285f4 0 50%, #ea4335 50% 100%); }
+.mod-ico.aws { background: linear-gradient(135deg, #232f3e 0 55%, #ff9900 55% 100%); }
 .mod-ico.terminal { background: var(--terminal); }
 .mod-ico.tests { background: var(--tests); }
 .mod-ico.inicio { background: #475467; }
@@ -196,6 +200,7 @@ a { color: var(--accent); }
 .feed .tag { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 99px; justify-self: start; }
 .tag.azure { background: var(--tag-azure-bg); color: var(--tag-azure); }
 .tag.gcp { background: var(--tag-gcp-bg); color: var(--tag-gcp); }
+.tag.aws { background: var(--tag-aws-bg); color: var(--tag-aws); }
 .tag.terminal { background: var(--tag-terminal-bg); color: var(--tag-terminal); }
 .tag.tests { background: var(--tag-tests-bg); color: var(--tag-tests); }
 .feed .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -315,6 +320,9 @@ legend { font-size: 12.5px; color: var(--muted); padding: 0 4px; }
 .gi-c-cloud { --h: 200; } .gi-c-k8s { --h: 222; } .gi-c-config { --h: 262; } .gi-c-azure { --h: 190; }
 .gi-c-gcp { --h: 4; } .gi-c-cicd { --h: 290; } .gi-c-dev { --h: 145; } .gi-c-datos { --h: 30; }
 .gi-c-obs { --h: 48; } .gi-c-redes { --h: 330; } .gi-c-sre { --h: 350; } .gi-c-linux { --h: 95; }
+.gi-c-openshift { --h: 14; } .gi-c-aws { --h: 38; } .gi-c-preventa { --h: 64; } .gi-c-cert { --h: 78; }
+.gi-c-middleware { --h: 120; } .gi-c-virt { --h: 168; } .gi-c-iac { --h: 242; } .gi-c-ia { --h: 276; }
+.gi-c-seg { --h: 312; }
 [class*="gi-c-"] {
   --gi-bg: hsl(var(--h) 85% 94%); --gi-line: hsl(var(--h) 55% 74%); --gi-text: hsl(var(--h) 70% 26%);
   --gi-bg-on: hsl(var(--h) 75% 86%); --gi-dot: hsl(var(--h) 65% 48%);

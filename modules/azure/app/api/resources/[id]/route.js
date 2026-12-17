@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import { fail, guard, logActivity, ok, parseTags, str, tagsToJson } from "@/lib/api";
 import { getType, monthlyCost, safeProps, safeTags } from "@/lib/catalog";
 import { validateCollections } from "@/lib/catalog-ext";
+import { resourceLookup } from "@/lib/catalog-v3";
 import { checkLocks, effectiveLocks, enforcePolicies, evaluateAssignment, assignmentsInScope } from "@/lib/governance";
 
 function loadResource(db, tid, id) {
@@ -196,6 +197,9 @@ export async function PATCH(request, { params }) {
   const nextProps = body.properties ? { ...safeProps(existing), ...body.properties } : safeProps(existing);
   const invalid = validateCollections(definition, nextProps, {
     selfId: id,
+    previous: safeProps(existing),
+    location: existing.location,
+    lookup: resourceLookup(db, tid),
     vnets: db
       .prepare("SELECT id, name, properties FROM az_resources WHERE tenant_id = ? AND type = 'Microsoft.Network/virtualNetworks'").all(tid)
       .map((row) => ({ id: row.id, name: row.name, addressSpace: row.id === id ? nextProps.addressSpace : safeProps(row).addressSpace })),

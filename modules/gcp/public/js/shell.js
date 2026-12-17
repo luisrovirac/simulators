@@ -1,7 +1,7 @@
 // =====================================================================
 //  Cloud Shell simulado: gcloud, gsutil, bq, kubectl y comandos básicos
 // =====================================================================
-import { TYPES, getType, getService, API_LIST, fieldVisible } from './registry.js';
+import { TYPES, getType, getService, API_LIST, fieldVisible, inCidr } from './registry.js';
 
 const kebab = (s) => s.replace(/_/g, '-');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,7 +77,8 @@ function parseArgs(tokens) {
   }
   return { pos, flags };
 }
-const BOOL_HINT = /^--(no-|allow-unauthenticated|quiet|async|uniform-bucket-level-access|public-access-prevention|enable-|disable-|dataset|table|view|force|recursive|all|available|enabled|use_legacy_sql|preemptible|spot|private|async|default|autoscaling|exactly-once|message-ordering|versioning)/;
+const hashStrSh = (v) => { let h = 2166136261; for (const c of String(v)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
+const BOOL_HINT = /^--(no-|master$|tunnel-through-iap|daily-schedule|hourly-schedule|weekly-schedule|connection$|allow-unauthenticated|quiet|async|uniform-bucket-level-access|public-access-prevention|enable-|disable-|dataset|table|view|force|recursive|all|available|enabled|use_legacy_sql|preemptible|spot|private|async|default|autoscaling|exactly-once|message-ordering|versioning)/;
 
 // Tabla de texto estilo gcloud
 function table(rows, cols) {
@@ -203,6 +204,28 @@ export class Shell {
          gcloud pubsub topics create pedidos && gcloud pubsub subscriptions create sub-1 --topic=pedidos
          gcloud iam service-accounts create mi-sa --display-name="Mi SA"
          gcloud projects add-iam-policy-binding PROYECTO --member=user:ana@example.com --role=roles/viewer
+  Novedades:
+         gcloud container node-pools create pool-2 --cluster=gke-1 --num-nodes=2 --spot
+         gcloud container clusters upgrade gke-1 --master   |  --node-pool=default-pool
+         gcloud container backup-restore backup-plans create bp-1 --cluster=gke-1 --location=europe-west1
+         gcloud compute routers create cr-1 --network=default --region=europe-west1 --asn=64514
+         gcloud compute vpn-tunnels create t-0 --vpn-gateway=ha-1 --peer-external-gateway=cpd --router=cr-1
+         gcloud compute routers add-bgp-peer cr-1 --peer-name=bgp-0 --interface=if-0 --peer-ip-address=169.254.0.2 --peer-asn=65010
+         gcloud compute routers get-status cr-1
+         gcloud compute interconnects attachments partner create vlan-1 --router=cr-1 --region=europe-west1
+         gcloud network-management connectivity-tests create t1 --source-instance=vm-1 --destination-ip=8.8.8.8 --destination-port=443
+         gcloud compute ssh vm-1 --tunnel-through-iap    |  gcloud compute start-iap-tunnel vm-1 22
+         gcloud compute resource-policies create snapshot-schedule diario --region=europe-west1 --daily-schedule --start-time=02:00
+         gcloud kms keys create k1 --keyring=kr --purpose=encryption  |  gcloud kms encrypt --key=k1 --keyring=kr ...
+         gcloud iam workload-identity-pools providers create-oidc github --workload-identity-pool=pool --issuer-uri=https://token.actions.githubusercontent.com
+         gcloud iam service-accounts add-iam-policy-binding sa@P.iam.gserviceaccount.com --member=principalSet://... --role=roles/iam.workloadIdentityUser
+         gcloud iap web enable --resource-type=backend-services --service=bs-1
+         gcloud infra-manager deployments apply dep-1 --location=europe-west1 --git-source-repo=https://github.com/org/infra
+         gcloud deploy releases create rel-1 --delivery-pipeline=app --region=europe-west1 --images=app=IMAGE
+         gcloud deploy releases promote --release=rel-1 --delivery-pipeline=app
+         gcloud managed-kafka clusters create k1 --location=europe-west1 --cpu=3 --memory=12
+         gcloud dataproc batches submit pyspark gs://b/job.py --batch=b1 --region=europe-west1
+         bq mk --connection --connection_type=CLOUD_RESOURCE --location=US conn1   |   bq load --source_format=PARQUET ds.t gs://b/*.parquet
   gcloud <grupo> --help         Lista los comandos de un grupo
   gcloud topics                 Lista todos los grupos soportados
   gsutil mb|ls|rb|cp|rm   bq ls|mk|rm|show|query   kubectl get|create|delete|scale
@@ -217,7 +240,25 @@ export class Shell {
           gcloud run deploy web --image=nginx --region=us-central1 --allow-unauthenticated
           gcloud pubsub topics create orders && gcloud pubsub subscriptions create sub-1 --topic=orders
           gcloud iam service-accounts create my-sa --display-name="My SA"
-          gcloud projects add-iam-policy-binding PROJECT --member=user:ana@example.com --role=roles/viewer
+          gcloud projects add-iam-policy-binding PROJECT --member=user:ana@example.com --role=roles/viewer --condition='expression=request.time < timestamp("2027-01-01T00:00:00Z"),title=temporary'
+  New:
+          gcloud container node-pools create pool-2 --cluster=gke-1 --num-nodes=2 --spot
+          gcloud container clusters upgrade gke-1 --master   |  --node-pool=default-pool
+          gcloud container backup-restore backup-plans create bp-1 --cluster=gke-1 --location=europe-west1
+          gcloud compute routers create cr-1 --network=default --region=europe-west1 --asn=64514
+          gcloud compute routers add-bgp-peer cr-1 --peer-name=bgp-0 --interface=if-0 --peer-ip-address=169.254.0.2 --peer-asn=65010
+          gcloud compute interconnects attachments partner create vlan-1 --router=cr-1 --region=europe-west1
+          gcloud network-management connectivity-tests create t1 --source-instance=vm-1 --destination-ip=8.8.8.8 --destination-port=443
+          gcloud compute ssh vm-1 --tunnel-through-iap    |  gcloud compute start-iap-tunnel vm-1 22
+          gcloud compute resource-policies create snapshot-schedule daily --region=europe-west1 --daily-schedule --start-time=02:00
+          gcloud kms encrypt --key=k1 --keyring=kr --location=global --plaintext-file=a.txt --ciphertext-file=a.enc
+          gcloud iam workload-identity-pools providers create-oidc github --workload-identity-pool=pool --issuer-uri=...
+          gcloud iap web enable --resource-type=backend-services --service=bs-1
+          gcloud infra-manager deployments apply dep-1 --location=europe-west1 --git-source-repo=https://github.com/org/infra
+          gcloud deploy releases promote --release=rel-1 --delivery-pipeline=app
+          gcloud managed-kafka clusters create k1 --location=europe-west1 --cpu=3 --memory=12
+          gcloud dataproc batches submit pyspark gs://b/job.py --batch=b1 --region=europe-west1
+          bq mk --connection --connection_type=CLOUD_RESOURCE --location=US conn1   |   bq load --source_format=PARQUET ds.t gs://b/*.parquet
   gcloud <group> --help         Lists the commands of a group
   gcloud topics                 Lists all supported groups
   gsutil mb|ls|rb|cp|rm   bq ls|mk|rm|show|query   kubectl get|create|delete|scale
@@ -266,6 +307,8 @@ export class Shell {
       this.print(`Fetching cluster endpoint and auth data.\nkubeconfig entry generated for ${c.name}.`);
       return true;
     }
+    const ext = await this.gExtra(g, r, flags, pid, fmt);
+    if (Array.isArray(ext)) p2 = ext; else if (ext !== undefined) return ext;
     return this.gGeneric(p2, flags, pid, fmt);
   }
   groups() { return [...new Set(Object.values(TYPES).filter((t) => t.cli).map((t) => `gcloud ${t.cli}`))].sort(); }
@@ -331,9 +374,13 @@ export class Shell {
       if (!member || !role) this.fail(prefix, 'argument --member --role: Must be specified.');
       const [ptype, email] = member.includes(':') ? member.split(/:(.+)/) : [member, member];
       const existing = await this.find('iam.policy', email, id);
+      const cnd = typeof flags.condition === 'string' && flags.condition !== 'None' ? flags.condition : '';
+      const cond = cnd ? { condition: (/expression=(.*?)(,title=|,description=|$)/.exec(cnd) || [])[1] || cnd, condition_title: (/title=([^,]+)/.exec(cnd) || [])[1] || '' } : {};
       if (verb === 'add-iam-policy-binding') {
-        if (existing) await api.put(`${this.P(id)}/resources/${existing.id}`, { data: { roles: [...new Set([...(existing.data.roles || []), role])] } });
-        else await api.post(`${this.P(id)}/resources`, { type: 'iam.policy', name: email, data: { principal_type: ptype, roles: [role] } });
+        try {
+          if (existing) await api.put(`${this.P(id)}/resources/${existing.id}`, { data: { roles: [...new Set([...(existing.data.roles || []), role])], ...cond } });
+          else await api.post(`${this.P(id)}/resources`, { type: 'iam.policy', name: email, data: { principal_type: ptype, roles: [role], ...cond } });
+        } catch (e) { this.fail(prefix, e.message); }
         this.print(`Updated IAM policy for project [${id}].`);
       } else {
         if (!existing || !(existing.data.roles || []).includes(role)) this.fail(prefix, `Policy binding with the specified principal, role, and condition not found!`);
@@ -349,8 +396,14 @@ export class Shell {
   async printPolicy(pid) {
     const rows = await this.list('iam.policy', pid);
     const byRole = {};
-    for (const r of rows) for (const role of r.data.roles || []) (byRole[role] = byRole[role] || []).push(r.data.principal_type === 'allUsers' ? 'allUsers' : `${r.data.principal_type}:${r.name}`);
-    this.print(`bindings:\n${Object.entries(byRole).map(([role, ms]) => `- members:\n${ms.map((m) => `  - ${m}`).join('\n')}\n  role: ${role}`).join('\n')}\netag: BwY${Math.random().toString(36).slice(2, 8)}=\nversion: 1`);
+    const condOf = {};
+    for (const r of rows) for (const role of r.data.roles || []) {
+      const key = r.data.condition ? `${role}\u0000${r.data.condition}\u0000${r.data.condition_title || ''}` : role;
+      (byRole[key] = byRole[key] || []).push(r.data.principal_type === 'allUsers' ? 'allUsers' : `${r.data.principal_type}:${r.name}`);
+      if (r.data.condition) condOf[key] = r.data;
+    }
+    const anyCond = Object.keys(condOf).length > 0;
+    this.print(`bindings:\n${Object.entries(byRole).map(([key, ms]) => `- ${condOf[key] ? `condition:\n    expression: ${condOf[key].condition}\n    title: ${condOf[key].condition_title || 'condition'}\n  ` : ''}members:\n${ms.map((m) => `  - ${m}`).join('\n')}\n  role: ${key.split('\u0000')[0]}`).join('\n')}\netag: BwY${Math.random().toString(36).slice(2, 8)}=\nversion: ${anyCond ? 3 : 1}`);
   }
 
   async gServices(r, flags, pid, fmt) {
@@ -383,6 +436,223 @@ export class Shell {
     this.fail('gcloud.services', `Invalid choice: '${verb || ''}'. Valid choices: list, enable, disable`);
   }
 
+  // ------------------------------------------------------------ comandos compuestos (red híbrida, GKE, IAP, KMS, CI/CD...)
+  // Devuelve undefined si no aplica, un array con la nueva posición si es un alias, o true/false si lo ha resuelto.
+  async gExtra(g, r, flags, pid, fmt) {
+    const api = this.ctx.api;
+    const es = this.es;
+    const post = async (pre, type, name, data) => { try { return await api.post(`${this.P(pid)}/resources`, { type, name, data }); } catch (e) { this.fail(pre, e.message); } };
+    const put = async (pre, res, data) => { try { return await api.put(`${this.P(pid)}/resources/${res.id}`, { data }); } catch (e) { this.fail(pre, e.message); } };
+    const act = async (pre, res, id) => { try { return await api.post(`${this.P(pid)}/resources/${res.id}/actions/${id}`); } catch (e) { this.fail(pre, e.message); } };
+    const must = async (pre, type, name, filter) => { const x = name ? await this.find(type, String(name).split('/').pop(), pid, filter) : null; if (!x) this.fail(pre, `NOT_FOUND: ${type.split('.')[1].replace(/s$/, '')} [${name || ''}] ${es ? 'no existe en el proyecto' : 'was not found in project'} ${pid}`); return x; };
+    const done = () => { this.changed(); return true; };
+    const k = `${g} ${r[0] || ''} ${r[1] || ''}`.trim();
+
+    // ---------- Ajustes de marcas habituales
+    if (k === 'container clusters create' && !flags.mode) flags.mode = 'Standard'; // "create-auto" es el que crea Autopilot
+    if (k === 'compute firewall-rules create' && flags.rules && !flags.allow) { flags.allow = flags.rules; delete flags.rules; }
+    if (k === 'compute instances create' && flags['no-address']) { flags['external-ip'] = 'None'; delete flags['no-address']; }
+    if (k === 'kms keys create' && typeof flags.purpose === 'string') flags.purpose = { encryption: 'ENCRYPT_DECRYPT', 'asymmetric-signing': 'ASYMMETRIC_SIGN', 'asymmetric-encryption': 'ASYMMETRIC_DECRYPT', mac: 'MAC' }[flags.purpose] || flags.purpose;
+    if (k === 'kms keys create' && typeof flags['rotation-period'] === 'string') { const dd = Math.round(parseInt(flags['rotation-period'], 10) / (/s$/.test(flags['rotation-period']) ? 86400 : 1)); flags['rotation-period'] = `${dd} days`; }
+    if (g === 'compute' && r[0] === 'health-checks' && r[1] === 'create' && /^(http|https|http2|tcp|ssl|grpc)$/.test(r[2] || '')) { flags.protocol = r[2].toUpperCase(); return ['compute', 'health-checks', 'create', ...r.slice(3)]; }
+
+    // ---------- GKE
+    if (k === 'container clusters upgrade') {
+      const pre = 'gcloud.container.clusters.upgrade';
+      const c = await must(pre, 'gke.clusters', r[2]);
+      if (flags['node-pool']) {
+        const np = await must(pre, 'gke.nodepools', flags['node-pool'], { cluster: c.name });
+        await act(pre, np, 'upgrade');
+        this.print(`Upgrading ${c.name} node pool ${np.name} (surge upgrade, ${np.data.max_surge ?? 1} extra node at a time)...done.\nUpdated [https://container.googleapis.com/v1/projects/${pid}/locations/${c.data.location}/clusters/${c.name}/nodePools/${np.name}].`);
+        return done();
+      }
+      if (flags.master || flags['cluster-version']) {
+        if (typeof flags['cluster-version'] === 'string') await put(pre, c, { version: flags['cluster-version'] }); else await act(pre, c, 'upgrade');
+        const n = await this.find('gke.clusters', c.name, pid);
+        this.print(`Master of cluster [${c.name}] will be upgraded from version [${c.data.version}] to version [${n?.data.version}].\nUpgrading ${c.name}...done.`);
+        return done();
+      }
+      await act(pre, c, 'upgrade-nodes');
+      this.print(`All nodes in node pools of cluster [${c.name}] will be upgraded to the master version.\nUpgrading ${c.name}...done.`);
+      return done();
+    }
+    if (k === 'container binauthz policy') {
+      const verb = r[2];
+      const pol = (await this.list('binauthz.policy', pid))[0];
+      if (verb === 'export') {
+        const d = pol?.data || { default_rule: 'Allow all images', enforcement_mode: 'ENFORCED_BLOCK_AND_AUDIT_LOG', allowlist_patterns: [], required_attestors: [] };
+        const mode = { 'Require attestations': 'REQUIRE_ATTESTATION', 'Allow all images': 'ALWAYS_ALLOW', 'Disallow all images': 'ALWAYS_DENY' }[d.default_rule] || 'ALWAYS_ALLOW';
+        this.print(`admissionWhitelistPatterns:\n${(d.allowlist_patterns || []).map((x) => `- namePattern: ${x}`).join('\n') || '[]'}\ndefaultAdmissionRule:\n  enforcementMode: ${d.enforcement_mode}\n  evaluationMode: ${mode}\n${mode === 'REQUIRE_ATTESTATION' ? `  requireAttestationsBy:\n${(d.required_attestors || []).map((a) => `  - projects/${pid}/attestors/${a}`).join('\n')}\n` : ''}globalPolicyEvaluationMode: ${d.global_policy_evaluation === false ? 'DISABLE' : 'ENABLE'}\nname: projects/${pid}/policy`);
+        return true;
+      }
+      if (verb === 'import') {
+        const data = { default_rule: 'Require attestations', enforcement_mode: 'ENFORCED_BLOCK_AND_AUDIT_LOG' };
+        if (pol) await put('gcloud.container.binauthz.policy.import', pol, data); else await post('gcloud.container.binauthz.policy.import', 'binauthz.policy', 'default', data);
+        this.print(`${es ? 'Política importada (el simulador aplica: requerir atestaciones, ENFORCED).' : 'Policy imported (the simulator applies: require attestations, ENFORCED).'}\nname: projects/${pid}/policy`);
+        return done();
+      }
+    }
+
+    // ---------- Red híbrida
+    if (k === 'compute interconnects attachments' && ['dedicated', 'partner'].includes(r[2])) {
+      flags['attachment-type'] = r[2].toUpperCase();
+      return ['compute', 'interconnects', 'attachments', ...r.slice(3)];
+    }
+    if (g === 'compute' && r[0] === 'routers' && ['add-bgp-peer', 'remove-bgp-peer', 'update-bgp-peer', 'get-status', 'add-interface', 'remove-interface'].includes(r[1])) {
+      const pre = `gcloud.compute.routers.${r[1]}`;
+      const rt = await must(pre, 'hybrid.routers', r[2]);
+      if (r[1] === 'add-bgp-peer') {
+        if (!flags['peer-name'] || !flags['peer-asn']) this.fail(pre, 'argument --peer-name --peer-asn: Must be specified.');
+        const iface = String(flags.interface || '');
+        const linked = (rt.data.interfaces || []).map((x) => String(x)).find((x) => x.startsWith(`${iface}=`))?.split('=')[1]?.split(' ')[0] || '';
+        await post(pre, 'hybrid.bgppeers', flags['peer-name'], { router: rt.name, interface: iface, linked_to: linked, peer_ip: flags['peer-ip-address'] || '169.254.0.2', ip_address: flags['ip-address'] || '', peer_asn: Number(flags['peer-asn']), advertised_route_priority: flags['advertised-route-priority'] ? Number(flags['advertised-route-priority']) : undefined, bfd: !!flags['bfd-session-initialization-mode'], md5: !!flags['md5-authentication-key'] });
+        this.print(`Creating peer [${flags['peer-name']}] in router [${rt.name}]...done.`);
+        return done();
+      }
+      if (r[1] === 'remove-bgp-peer' || r[1] === 'update-bgp-peer') {
+        const peer = await must(pre, 'hybrid.bgppeers', flags['peer-name'], { router: rt.name });
+        if (r[1] === 'remove-bgp-peer') { try { await api.del(`${this.P(pid)}/resources/${peer.id}`); } catch (e) { this.fail(pre, e.message); } }
+        else await put(pre, peer, { ...(flags['peer-asn'] ? { peer_asn: Number(flags['peer-asn']) } : {}), ...(flags['advertised-route-priority'] ? { advertised_route_priority: Number(flags['advertised-route-priority']) } : {}), ...(flags['peer-ip-address'] ? { peer_ip: flags['peer-ip-address'] } : {}) });
+        this.print(`Updating router [${rt.name}]...done.`);
+        return done();
+      }
+      if (r[1] === 'add-interface' || r[1] === 'remove-interface') {
+        const nm = flags['interface-name'];
+        if (!nm) this.fail(pre, 'argument --interface-name: Must be specified.');
+        const cur = (rt.data.interfaces || []).filter((x) => !String(x).startsWith(`${nm}=`));
+        const target = flags['vpn-tunnel'] || flags['interconnect-attachment'] || '';
+        const ip = flags['ip-address'] ? `${flags['ip-address']}/${flags['mask-length'] || 30}` : '';
+        await put(pre, rt, { interfaces: r[1] === 'add-interface' ? [...cur, `${nm}=${String(target).split('/').pop()} ${ip}`.trim()] : cur });
+        this.print(`Updating router [${rt.name}]...done.`);
+        return done();
+      }
+      // get-status
+      const peers = (await this.list('hybrid.bgppeers', pid)).filter((x) => x.data.router === rt.name);
+      const subnets = (await this.list('vpc.subnets', pid)).filter((x) => x.data.network === rt.data.network);
+      const learned = peers.filter((x) => x.status === 'ESTABLISHED').flatMap((x, i) => Array.from({ length: Math.min(3, Number(x.data.learned_routes) || 1) }, (_, j) => `  - destRange: 192.168.${i * 16 + j}.0/24\n    nextHopIp: ${x.data.peer_ip}\n    priority: ${x.data.advertised_route_priority ?? 100}\n    routeType: BGP`));
+      this.print(`kind: compute#routerStatusResponse\nresult:\n  bestRoutes:\n${learned.join('\n') || '  []'}\n  bgpPeerStatus:\n${peers.map((x) => `  - name: ${x.name}\n    ipAddress: ${x.data.ip_address || ''}\n    peerIpAddress: ${x.data.peer_ip}\n    linkedVpnTunnel: ${x.data.linked_to || ''}\n    state: ${x.status === 'ESTABLISHED' ? 'Established' : 'Idle'}\n    status: ${x.status === 'ESTABLISHED' ? 'UP' : 'DOWN'}\n    numLearnedRoutes: ${x.status === 'ESTABLISHED' ? x.data.learned_routes : 0}\n    advertisedRoutes:\n${subnets.map((s) => `    - destRange: ${s.data.ip_range}`).join('\n') || '    []'}`).join('\n') || '  []'}\n  network: ${rt.data.network}`);
+      return true;
+    }
+    if (g === 'compute' && r[0] === 'resource-policies' && r[1] === 'create' && ['snapshot-schedule', 'instance-schedule', 'group-placement'].includes(r[2])) {
+      flags['policy-type'] = { 'snapshot-schedule': 'Snapshot schedule', 'instance-schedule': 'Instance schedule', 'group-placement': 'Group placement' }[r[2]];
+      for (const fq of ['daily', 'hourly', 'weekly']) if (flags[`${fq}-schedule`]) { flags.frequency = fq; delete flags[`${fq}-schedule`]; }
+      return ['compute', 'resource-policies', 'create', ...r.slice(3)];
+    }
+    if (g === 'compute' && r[0] === 'disks' && ['add-resource-policies', 'remove-resource-policies'].includes(r[1])) {
+      const pre = `gcloud.compute.disks.${r[1]}`;
+      const dk = await must(pre, 'compute.disks', r[2]);
+      if (r[1] === 'add-resource-policies') await must(pre, 'compute.resourcepolicies', flags['resource-policies']);
+      await put(pre, dk, { snapshot_schedule: r[1] === 'add-resource-policies' ? String(flags['resource-policies']).split('/').pop() : '' });
+      this.print(`Updated [https://www.googleapis.com/compute/v1/projects/${pid}/zones/${dk.data.zone}/disks/${dk.name}].`);
+      return done();
+    }
+    if (g === 'compute' && (r[0] === 'ssh' || r[0] === 'start-iap-tunnel')) {
+      const pre = `gcloud.compute.${r[0]}`;
+      const vmName = String(r[1] || '').replace(/^.*@/, '');
+      const vm = await must(pre, 'compute.instances', vmName);
+      if (vm.status !== 'RUNNING') this.fail(pre, `${es ? 'La instancia' : 'Instance'} [${vm.name}] ${es ? 'no está en ejecución' : 'is not running'} (${vm.status}).`);
+      const port = Number(r[0] === 'ssh' ? 22 : r[2]) || 22;
+      const iap = r[0] === 'start-iap-tunnel' || flags['tunnel-through-iap'] || !vm.data.external_ip_address;
+      const fw = (await this.list('vpc.firewall', pid)).filter((f) => !f.data.disabled && f.data.network === vm.data.network && f.data.direction === 'INGRESS' && f.data.action === 'allow'
+        && (f.data.targets !== 'Specified target tags' || !(f.data.target_tags || []).length || (vm.data.tags || []).some((t) => f.data.target_tags.includes(t)))
+        && (f.data.protocols_ports || []).some((pp) => { const [pr, ps] = String(pp).toLowerCase().split(':'); if (pr === 'all') return true; if (pr !== 'tcp') return false; if (!ps) return true; return ps.split(',').some((x) => { const [a, b] = x.split('-').map(Number); return port >= a && port <= (b ?? a); }); })
+        && (f.data.source_ranges || []).some((sr) => (iap ? inCidr('35.235.240.1', sr) : sr === '0.0.0.0/0' || inCidr('203.0.113.50', sr))));
+      if (!fw.length) {
+        this.err(iap
+          ? `ERROR: (${pre}) Error while connecting [4003: 'failed to connect to backend']. ${es ? 'Ninguna regla de firewall permite tcp:' + port + ' desde el rango de IAP 35.235.240.0/20 en la red ' : 'No firewall rule allows tcp:' + port + ' from the IAP range 35.235.240.0/20 on network '}${vm.data.network}.\n  gcloud compute firewall-rules create allow-iap-${port} --network=${vm.data.network} --direction=INGRESS --action=allow --rules=tcp:${port} --source-ranges=35.235.240.0/20`
+          : `ssh: connect to host ${vm.data.external_ip_address} port 22: Connection timed out`);
+        return false;
+      }
+      if (iap) {
+        const binds = (await this.list('iam.policy', pid)).filter((b) => (b.data.roles || []).some((x) => ['roles/owner', 'roles/iap.tunnelResourceAccessor'].includes(x)));
+        if (!binds.length) this.print(es ? 'WARNING: ningún principal tiene roles/iap.tunnelResourceAccessor (el propietario sí puede).' : 'WARNING: no principal has roles/iap.tunnelResourceAccessor (owners can still connect).', 'warn');
+      }
+      if (r[0] === 'start-iap-tunnel') {
+        const lp = String(flags['local-host-port'] || `localhost:${port === 22 ? 2222 : port}`);
+        this.print(`Testing if tunnel connection works.\nListening on port [${lp.split(':').pop()}].\n${es ? '(Simulado) Túnel IAP abierto hacia' : '(Simulated) IAP tunnel open to'} ${vm.name}:${port} ${es ? 'mediante la regla' : 'via rule'} ${fw[0].name}.`, 'ok');
+        return true;
+      }
+      this.print(`${iap && !vm.data.external_ip_address ? `External IP address was not found; defaulting to using IAP tunneling.\n` : ''}Updating project ssh metadata...done.\nWaiting for SSH key to propagate.\n${iap ? 'Connecting through IAP (35.235.240.0/20)' : `Connecting to ${vm.data.external_ip_address}`} ${es ? 'por la regla de firewall' : 'via firewall rule'} ${fw[0].name}\n\nLinux ${vm.name} 6.1.0-28-cloud-amd64 #1 SMP PREEMPT_DYNAMIC Debian x86_64\n${this.user}@${vm.name}:~$ ${es ? '(sesión SSH simulada cerrada)' : '(simulated SSH session closed)'}`);
+      return true;
+    }
+
+    // ---------- IAM / identidad
+    if (g === 'iam' && r[0] === 'service-accounts' && ['add-iam-policy-binding', 'remove-iam-policy-binding', 'get-iam-policy'].includes(r[1])) {
+      const pre = `gcloud.iam.service-accounts.${r[1]}`;
+      const sa = await must(pre, 'iam.serviceaccounts', String(r[2] || '').split('@')[0]);
+      const binds = (await this.list('iam.sabindings', pid)).filter((x) => x.data.service_account === sa.name);
+      if (r[1] === 'add-iam-policy-binding') {
+        if (!flags.member || !flags.role) this.fail(pre, 'argument --member --role: Must be specified.');
+        const ex = binds.find((x) => x.name === flags.member);
+        if (ex) await put(pre, ex, { role: flags.role }); else await post(pre, 'iam.sabindings', flags.member, { service_account: sa.name, role: flags.role, condition: typeof flags.condition === 'string' ? flags.condition : '' });
+      } else if (r[1] === 'remove-iam-policy-binding') {
+        const ex = binds.find((x) => x.name === flags.member && (!flags.role || x.data.role === flags.role));
+        if (!ex) this.fail(pre, 'Policy binding with the specified principal, role, and condition not found!');
+        try { await api.del(`${this.P(pid)}/resources/${ex.id}`); } catch (e) { this.fail(pre, e.message); }
+      }
+      const now = (await this.list('iam.sabindings', pid)).filter((x) => x.data.service_account === sa.name);
+      const byRole = {}; for (const b of now) (byRole[b.data.role] = byRole[b.data.role] || []).push(b.name);
+      if (r[1] !== 'get-iam-policy') this.print(`Updated IAM policy for serviceAccount [${sa.name}@${pid}.iam.gserviceaccount.com].`);
+      this.print(Object.keys(byRole).length ? `bindings:\n${Object.entries(byRole).map(([role, ms]) => `- members:\n${ms.map((m) => `  - ${m}`).join('\n')}\n  role: ${role}`).join('\n')}\netag: BwY${Math.random().toString(36).slice(2, 8)}=\nversion: 1` : 'etag: ACAB');
+      if (r[1] !== 'get-iam-policy') this.changed();
+      return true;
+    }
+    if (g === 'iam' && r[0] === 'workload-identity-pools' && r[1] === 'providers' && /^(create|update)-(oidc|aws|saml|x509)$/.test(r[2] || '')) {
+      const [verb, type] = r[2].split('-');
+      flags['provider-type'] = type;
+      return ['iam', 'workload-identity-pools', 'providers', verb, ...r.slice(3)];
+    }
+    if (g === 'iap' && r[0] === 'web' && ['add-iam-policy-binding', 'remove-iam-policy-binding', 'get-iam-policy'].includes(r[1])) {
+      const pre = `gcloud.iap.web.${r[1]}`;
+      const res = await must(pre, 'iap.resources', flags.service || flags['resource-name'] || r[2]);
+      if (r[1] === 'add-iam-policy-binding') {
+        if (!flags.member || !flags.role) this.fail(pre, 'argument --member --role: Must be specified.');
+        await post(pre, 'iap.bindings', flags.member, { resource: res.name, role: flags.role, condition: typeof flags.condition === 'string' ? flags.condition : '' });
+        this.changed();
+      } else if (r[1] === 'remove-iam-policy-binding') {
+        const ex = await must(pre, 'iap.bindings', flags.member, { resource: res.name });
+        try { await api.del(`${this.P(pid)}/resources/${ex.id}`); } catch (e) { this.fail(pre, e.message); }
+        this.changed();
+      }
+      const rows = (await this.list('iap.bindings', pid)).filter((x) => x.data.resource === res.name);
+      this.print(`bindings:\n${rows.map((b) => `- ${b.data.condition ? `condition:\n    expression: ${b.data.condition}\n  ` : ''}members:\n  - ${b.name}\n  role: ${b.data.role}`).join('\n') || '[]'}\netag: BwY${Math.random().toString(36).slice(2, 8)}=\nversion: ${rows.some((b) => b.data.condition) ? 3 : 1}`);
+      return true;
+    }
+    if (g === 'kms' && ['encrypt', 'decrypt', 'asymmetric-sign'].includes(r[0])) {
+      const pre = `gcloud.kms.${r[0]}`;
+      const key = await must(pre, 'kms.keys', flags.key, flags.keyring ? { keyring: String(flags.keyring).split('/').pop() } : {});
+      const vers = (await this.list('kms.versions', pid)).filter((x) => x.data.key === key.name);
+      const v = flags.version ? vers.find((x) => x.name === String(flags.version)) : vers.find((x) => x.name === String(key.data.primary_version || '1')) || vers[0];
+      if (!v) this.fail(pre, `FAILED_PRECONDITION: ${es ? 'la clave no tiene versión primaria' : 'the key has no primary version'}.`);
+      if (v.status !== 'ENABLED') this.fail(pre, `FAILED_PRECONDITION: projects/${pid}/locations/${key.data.location}/keyRings/${key.data.keyring}/cryptoKeys/${key.name}/cryptoKeyVersions/${v.name} is not enabled, current state is: ${v.status}.`);
+      if (r[0] !== 'asymmetric-sign' && key.data.purpose !== 'ENCRYPT_DECRYPT') this.fail(pre, `INVALID_ARGUMENT: ${es ? 'el propósito de la clave es' : 'key purpose is'} ${key.data.purpose}.`);
+      const outF = flags['ciphertext-file'] || flags['plaintext-file'] || flags['signature-file'];
+      this.print(`${es ? '(Simulado)' : '(Simulated)'} ${r[0]} ${es ? 'con' : 'with'} ${key.name}/cryptoKeyVersions/${v.name} (${key.data.protection_level})${outF ? ` -> ${r[0] === 'encrypt' ? flags['ciphertext-file'] : r[0] === 'decrypt' ? flags['plaintext-file'] : flags['signature-file']}` : ''}`, 'dim');
+      return true;
+    }
+
+    // ---------- Datos / CI-CD
+    if (g === 'dataproc' && r[0] === 'batches' && r[1] === 'submit' && ['pyspark', 'spark', 'spark-sql', 'spark-r'].includes(r[2])) {
+      flags['batch-type'] = r[2];
+      if (r[3] && !flags['main-file']) flags['main-file'] = r[3];
+      if (flags.class && !flags['main-file']) flags['main-file'] = flags.class;
+      const name = flags.batch || `batch-${Math.random().toString(16).slice(2, 10)}`;
+      for (const x of ['batch', 'class', 'jars']) delete flags[x];
+      return ['dataproc', 'batches', 'submit', name];
+    }
+    if (g === 'deploy' && r[0] === 'releases' && r[1] === 'promote') {
+      const pre = 'gcloud.deploy.releases.promote';
+      const rel = await must(pre, 'clouddeploy.releases', flags.release || r[2], flags['delivery-pipeline'] ? { pipeline: String(flags['delivery-pipeline']).split('/').pop() } : {});
+      const out = await act(pre, rel, 'promote');
+      if (!out?.spawned) { this.print(es ? `La release ${rel.name} ya está en la última etapa de la canalización.` : `Release ${rel.name} is already in the last stage of the pipeline.`, 'warn'); return true; }
+      const ro = await this.find('clouddeploy.rollouts', out.spawned.name, pid);
+      this.print(`Promoting release ${rel.name} to target ${ro?.data.target || ''}.\nCreating rollout projects/${pid}/locations/${rel.data.region}/deliveryPipelines/${rel.data.pipeline}/releases/${rel.name}/rollouts/${out.spawned.name} in target ${ro?.data.target || ''}\n${ro?.status === 'PENDING_APPROVAL' || ro?.target_status === 'PENDING_APPROVAL' ? (es ? 'El rollout requiere aprobación: gcloud deploy rollouts approve ' : 'The rollout requires approval: gcloud deploy rollouts approve ') + out.spawned.name + ` --release=${rel.name} --delivery-pipeline=${rel.data.pipeline}` : '...done.'}`);
+      return done();
+    }
+    return undefined;
+  }
+
+
   // ------------------------------------------------------------ gcloud genérico
   matchType(pos) {
     let best = null;
@@ -407,7 +677,7 @@ export class Shell {
   flagsToData(tp, flags, { partial = false } = {}) {
     const fm = this.flagMap(tp);
     const data = {}, unknown = [];
-    const GLOBAL = ['project', 'format', 'quiet', 'q', 'async', 'help', 'verbosity', 'filter', 'limit', 'sort-by', 'force', 'data-file'];
+    const GLOBAL = ['project', 'format', 'quiet', 'q', 'async', 'help', 'verbosity', 'filter', 'limit', 'sort-by', 'force', 'data-file', 'location', 'region', 'zone'];
     for (let [k, v] of Object.entries(flags)) {
       if (GLOBAL.includes(k) && !fm[k]) continue;
       let neg = false;
@@ -470,6 +740,7 @@ export class Shell {
       if (!hasParent && isCreate) { flags[pf.flag || kebab(pf.id)] = names[0]; names = []; }
     }
     if (tp.autoName && isCreate) names = []; // los nombres se generan automáticamente (ej. "keys create key.json")
+    if (tp.nameFromFlag && !names.length && flags[tp.nameFromFlag]) { names = [String(flags[tp.nameFromFlag]).split('/').pop()]; if (!this.flagMap(tp)[tp.nameFromFlag]) delete flags[tp.nameFromFlag]; }
     const { data: filterData } = this.flagsToData(tp, flags, { partial: true });
     const parentFilter = tp.parentField && filterData[tp.parentField] ? { [tp.parentField]: filterData[tp.parentField] } : {};
     const api = this.ctx.api;
@@ -494,6 +765,15 @@ export class Shell {
       if (!tp.autoName && !names[0]) this.fail(prefix, 'argument NAME: Must be specified.');
       for (const name of names) {
         let r;
+        const prev = verb !== 'create' && tp.createVerb && name ? await this.find(tp.key, name, pid) : null;
+        if (prev) {
+          try {
+            await api.put(`${this.P(pid)}/resources/${prev.id}`, { data });
+            if (tp.upsertAction) await api.post(`${this.P(pid)}/resources/${prev.id}/actions/${tp.upsertAction}`);
+          } catch (e) { this.fail(prefix, e.message); }
+          this.print(`Updated [https://www.googleapis.com/${tp.service}/v1/projects/${pid}/${tp.id}/${name}].`);
+          continue;
+        }
         try { r = await api.post(`${this.P(pid)}/resources`, { type: tp.key, name, data }); } catch (e) { this.fail(prefix, e.message); }
         if (tp.key === 'run.services') this.print(`Deploying container to Cloud Run service [${r.name}] in project [${pid}] region [${r.data.region}]\nOK Deploying new service... Done.\n  OK Creating Revision...\n  OK Routing traffic...\n${r.data.allow_unauthenticated ? '  OK Setting IAM Policy...\n' : ''}Done.\nService [${r.name}] revision [${r.data.revision}] has been deployed and is serving 100 percent of traffic.\nService URL: ${r.data.url}`);
         else if (tp.key === 'functions.functions') this.print(`Preparing function...done.\nDeploying function...\n  [Build]....done\n  [Service]....done\nDone.\nname: projects/${pid}/locations/${r.data.region}/functions/${r.name}\nstate: ACTIVE\nurl: ${r.data.url || '(event-driven)'}`);
@@ -602,6 +882,30 @@ export class Shell {
       this.print(table(tb.map((x) => ({ tableId: x.name, Type: x.data.table_type === 'View' ? 'VIEW' : 'TABLE', Labels: '', 'Time Partitioning': x.data.partitioning === 'No partitioning' ? '' : 'DAY' })), ['tableId', 'Type', 'Labels', 'Time Partitioning']));
       return true;
     }
+    if (verb === 'mk' && flags.connection) {
+      const name = String(rest[0] || '').split('.').pop();
+      const ct = String(flags.connection_type || 'CLOUD_RESOURCE').toUpperCase();
+      const opts = ['CLOUD_RESOURCE (BigLake, Vertex AI, remote functions)', 'CLOUD_SQL', 'CLOUD_SPANNER', 'AWS (Omni)', 'AZURE (Omni)'];
+      let r;
+      try { r = await api.post(`${this.P()}/resources`, { type: 'bigquery.connections', name, data: { connection_type: opts.find((o) => o.startsWith(ct)) || opts[0], location: flags.location || 'US' } }); } catch (e) { this.err(`BigQuery error in mk operation: ${e.message}`); return false; }
+      this.print(`Connection ${r.data.project_number || ''}.${String(r.data.location || 'us').toLowerCase()}.${name} successfully created`.replace(' .', ' '));
+      if (r.data.service_account_id) this.print(`serviceAccountId: ${r.data.service_account_id}`, 'dim');
+      this.changed(); return true;
+    }
+    if (verb === 'load') {
+      const target = strip(rest[0] || ''); const [ds, tbl] = target.split('.');
+      const uris = String(rest[1] || '').split(',').filter(Boolean);
+      if (!ds || !tbl || !uris.length) { this.err('Usage: bq load --source_format=PARQUET DATASET.TABLE gs://bucket/path/*.parquet [SCHEMA]'); return false; }
+      const fmtSrc = String(flags.source_format || 'CSV').toUpperCase();
+      const ex = await this.find('bigquery.tables', tbl, undefined, { dataset: ds });
+      const rows = Math.floor(Math.random() * 900000) + 1000;
+      try {
+        if (ex) await api.put(`${this.P()}/resources/${ex.id}`, { data: { rows: flags.replace ? rows : (Number(ex.data.rows) || 0) + rows, source_uris: uris, source_format: fmtSrc } });
+        else await api.post(`${this.P()}/resources`, { type: 'bigquery.tables', name: tbl, data: { dataset: ds, table_type: 'Native table', source: 'Google Cloud Storage', source_format: fmtSrc, source_uris: uris, rows, schema: rest[2] || (['PARQUET', 'AVRO', 'ORC'].includes(fmtSrc) ? '(schema auto-detected from self-describing format)' : 'id:INTEGER') } });
+      } catch (e) { this.err(`BigQuery error in load operation: ${e.message}`); return false; }
+      this.print(`Waiting on bqjob_r${Math.random().toString(16).slice(2, 14)}_00000${Math.floor(Math.random() * 9)} ... (3s) Current status: DONE\n${rows} rows loaded into ${this.project}:${ds}.${tbl} (${fmtSrc}).`);
+      this.changed(); return true;
+    }
     if (verb === 'mk') {
       const target = strip(rest[0]);
       const isTable = flags.table || flags.t || flags.view || target.includes('.');
@@ -647,7 +951,7 @@ export class Shell {
       this.print(`Waiting on bqjob_r${Math.random().toString(16).slice(2, 14)}_00000${Math.floor(Math.random() * 9)} ... (0s) Current status: DONE\n${this.es ? '(Resultados simulados para' : '(Simulated results for'}: ${sql.slice(0, 80)})\n+-----+-------+\n| row | value |\n+-----+-------+\n${rows.map((r) => `| ${String(r.row).padStart(3)} | ${String(r.value).padStart(5)} |`).join('\n')}\n+-----+-------+`);
       return true;
     }
-    this.err(`Unknown command: ${verb || ''}. ${this.es ? 'Soportados' : 'Supported'}: ls, mk, rm, show, query`);
+    this.err(`Unknown command: ${verb || ''}. ${this.es ? 'Soportados' : 'Supported'}: ls, mk [--connection], load, rm, show, query`);
     return false;
   }
 
@@ -674,7 +978,26 @@ export class Shell {
         const rows = [{ NAME: 'kubernetes', TYPE: 'ClusterIP', 'CLUSTER-IP': '34.118.224.1', 'EXTERNAL-IP': '<none>', 'PORT(S)': '443/TCP' }, ...services.filter((s) => s.data.namespace === ns).map((s) => ({ NAME: s.name, TYPE: s.data.service_type, 'CLUSTER-IP': '34.118.' + Math.floor(Math.random() * 255) + '.' + Math.floor(Math.random() * 255), 'EXTERNAL-IP': s.data.service_type === 'LoadBalancer' ? String(s.data.endpoints).split(':')[0] : '<none>', 'PORT(S)': `${s.data.port}/TCP` }))];
         this.print(table(rows, ['NAME', 'TYPE', 'CLUSTER-IP', 'EXTERNAL-IP', 'PORT(S)'])); return true;
       }
+      const k8sExtra = {
+        networkpolicies: ['gke.netpolicies', (x) => ({ NAME: x.name, 'POD-SELECTOR': x.data.pod_selector || '<none>', AGE: '1h' })],
+        persistentvolumeclaims: ['gke.pvcs', (x) => ({ NAME: x.name, STATUS: x.status === 'PENDING' ? 'Pending' : 'Bound', VOLUME: `pvc-${String(hashStrSh(x.name + x.id)).padStart(8, '0').slice(0, 8)}`, CAPACITY: `${x.data.size_gi}Gi`, 'ACCESS MODES': { ReadWriteOnce: 'RWO', ReadWriteOncePod: 'RWOP', ReadOnlyMany: 'ROX', ReadWriteMany: 'RWX' }[x.data.access_mode] || 'RWO', STORAGECLASS: x.data.storage_class, AGE: '1h' })],
+        storageclasses: ['gke.storageclasses', (x) => ({ NAME: x.name + (x.data.default_class ? ' (default)' : ''), PROVISIONER: x.data.provisioner, RECLAIMPOLICY: x.data.reclaim_policy, VOLUMEBINDINGMODE: x.data.binding_mode, ALLOWVOLUMEEXPANSION: String(!!x.data.allow_expansion), AGE: '1h' }), true],
+        gateways: ['gke.gateways', (x) => ({ NAME: x.name, CLASS: x.data.gateway_class, ADDRESS: x.data.address || '', PROGRAMMED: x.status === 'PROGRAMMED' ? 'True' : 'Unknown', AGE: '1h' })],
+        podmonitorings: ['gke.podmonitorings', (x) => ({ NAME: x.name, KIND: x.data.kind, SELECTOR: x.data.selector, ENDPOINT: `${x.data.port}${x.data.path} every ${x.data.interval}`, AGE: '1h' })],
+      };
+      const alias = { netpol: 'networkpolicies', networkpolicy: 'networkpolicies', pvc: 'persistentvolumeclaims', persistentvolumeclaim: 'persistentvolumeclaims', sc: 'storageclasses', storageclass: 'storageclasses', gateway: 'gateways', gtw: 'gateways', podmonitoring: 'podmonitorings' };
+      const xk = k8sExtra[alias[kind] || kind];
+      if (xk) {
+        const [type, fn, clusterScoped] = xk;
+        const rows = (await this.list(type)).filter((x) => x.data.cluster === this.k8sCluster && (clusterScoped || flags.A || flags['all-namespaces'] || (x.data.namespace || 'default') === ns));
+        this.print(rows.length ? table(rows.map(fn), Object.keys(fn(rows[0]))) : `No resources found${clusterScoped ? '' : ` in ${ns} namespace`}.`); return true;
+      }
       if (['nodes', 'node', 'no'].includes(kind)) {
+        const pools = (await this.list('gke.nodepools')).filter((x) => x.data.cluster === this.k8sCluster);
+        if (pools.length) {
+          const rows = pools.flatMap((pl) => Array.from({ length: Number(pl.data.num_nodes) || 0 }, (_, i) => ({ NAME: `gke-${this.k8sCluster}-${pl.name}-${String(hashStrSh(pl.name + pl.id)).slice(0, 8)}-${String.fromCharCode(97 + (i % 26))}${i}`, STATUS: pl.status === 'RECONCILING' ? 'Ready,SchedulingDisabled' : 'Ready', ROLES: '<none>', AGE: '1h', VERSION: `v${String(pl.data.node_version || '1.33.2').split('-')[0]}` })));
+          this.print(rows.length ? table(rows, ['NAME', 'STATUS', 'ROLES', 'AGE', 'VERSION']) : 'No resources found'); return true;
+        }
         const c = await this.find('gke.clusters', this.k8sCluster);
         const n = c?.data.mode === 'Standard' ? c.data.num_nodes || 0 : 3;
         this.print(table(Array.from({ length: n }, (_, i) => ({ NAME: `gke-${this.k8sCluster}-default-pool-${Math.random().toString(16).slice(2, 10)}-${i}`, STATUS: 'Ready', ROLES: '<none>', AGE: '1h', VERSION: `v${(c?.data.version || '1.33.2').split('-')[0]}` })), ['NAME', 'STATUS', 'ROLES', 'AGE', 'VERSION'])); return true;
@@ -712,7 +1035,7 @@ export class Shell {
     }
     if (verb === 'config' && kind === 'current-context') { this.print(`gke_${this.project}_${this.k8sCluster}`); return true; }
     if (verb === 'cluster-info') { this.print(`Kubernetes control plane is running at https://${this.k8sCluster}.simulated\nGLBCDefaultBackend is running at https://${this.k8sCluster}.simulated/api/v1/namespaces/kube-system/services/default-http-backend:http/proxy`); return true; }
-    this.err(`error: ${this.es ? 'comando no soportado por el simulador' : 'command not supported by the simulator'}: kubectl ${pos.join(' ')}\n${this.es ? 'Soportados' : 'Supported'}: get pods|deployments|services|nodes|namespaces, create deployment, expose, scale, delete, cluster-info`);
+    this.err(`error: ${this.es ? 'comando no soportado por el simulador' : 'command not supported by the simulator'}: kubectl ${pos.join(' ')}\n${this.es ? 'Soportados' : 'Supported'}: get pods|deployments|services|nodes|namespaces|pvc|storageclass|networkpolicy|gateway|podmonitoring, create deployment, expose, scale, delete, cluster-info`);
     return false;
   }
 }

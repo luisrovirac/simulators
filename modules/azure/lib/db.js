@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { hashPassword } from "./password.js";
 import { seedTienda } from "./seed-tienda.js";
+import { aksIssuerUrl, fakeGuid } from "./catalog-v3.js";
 
 // Base de datos compartida de la plataforma. Todas las tablas de este módulo
 // llevan el prefijo az_ y una columna tenant_id (= id del usuario de la
@@ -257,6 +258,7 @@ function seedTenant(db, t, identity) {
   if (identity?.variant === "tienda") return seedTienda(db, t, identity);
   seedDatabase(db, t, identity);
   seedV2(db, t);
+  seedV3(db, t);
 }
 
 // Siembra perezosa del tenant la primera vez que se ve a un usuario
@@ -273,6 +275,11 @@ export function ensureTenant(db, tenantId, { username, displayName, variant } = 
       wipeTenant(db, t); // por si quedó una siembra a medias
       seedTenant(db, t, { username, displayName, variant });
     }).immediate();
+  } else {
+    // Migración de la etapa 3 para tenants «contoso» ya sembrados (idempotente: INSERT OR IGNORE).
+    const v3 = db.prepare("SELECT value FROM az_settings WHERE tenant_id = ? AND key = 'seeded_v3'").get(t);
+    const tenantVariant = db.prepare("SELECT value FROM az_settings WHERE tenant_id = ? AND key = 'variant'").get(t)?.value;
+    if (!v3 && tenantVariant !== "tienda") db.transaction(() => seedV3(db, t)).immediate();
   }
   cache.add(t);
 }
@@ -518,6 +525,321 @@ function seedV2(db, t) {
   }
 
   db.prepare("INSERT INTO az_settings (tenant_id, key, value) VALUES (?, 'seeded_v2', ?) ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value").run(t, now);
+}
+
+// Datos de demostración de la etapa 3: Databricks + ADLS Gen2, App Configuration, Entra ID (OIDC),
+// Durable Functions, Event Hubs, Azure Monitor, SQL DR, complementos de AKS, Azure DevOps y conectividad.
+function seedV3(db, t) {
+  const now = new Date().toISOString();
+  const readProps = (id) => {
+    const row = db.prepare("SELECT properties FROM az_resources WHERE tenant_id = ? AND id = ?").get(t, id);
+    if (!row) return null;
+    try {
+      return JSON.parse(row.properties || "{}");
+    } catch {
+      return {};
+    }
+  };
+  const mergeProps = (id, extra) => {
+    const props = readProps(id);
+    if (!props) return;
+    db.prepare("UPDATE az_resources SET properties = ? WHERE tenant_id = ? AND id = ?").run(JSON.stringify({ ...props, ...extra }), t, id);
+  };
+  const insertRes = db.prepare(
+    `INSERT OR IGNORE INTO az_resources (tenant_id, id, name, type, resource_group_id, location, sku, properties, tags, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  const add = (id, name, type, rg, loc, sku, props, tags, status, days) => {
+    if (!db.prepare("SELECT id FROM az_resource_groups WHERE tenant_id = ? AND id = ?").get(t, rg)) return;
+    const created = daysAgo(days);
+    insertRes.run(t, id, name, type, rg, loc, sku, JSON.stringify(props), JSON.stringify(tags || {}), status, created, created);
+  };
+
+  // --- Datos: ADLS Gen2 + Databricks (Unity Catalog, DAB, MLflow) ---
+  add("res-st-datalake", "stcontosodatalake", "Microsoft.Storage/storageAccounts", "rg-data-prod", "westeurope", "Standard_ZRS",
+    { perf: "Standard", replication: "ZRS", kind: "StorageV2", accessTier: "Hot", isHnsEnabled: true, sftp: false, nfsV3: false, minTls: "TLS1_2", allowSharedKeyAccess: false,
+      containers: [
+        { name: "raw", publicAccess: "Private", immutable: false, blobs: 128400 },
+        { name: "curated", publicAccess: "Private", immutable: false, blobs: 9320 },
+        { name: "unity-catalog", publicAccess: "Private", immutable: false, blobs: 4100 },
+        { name: "capture", publicAccess: "Private", immutable: false, blobs: 2210 },
+      ],
+      aclEntries: [
+        { filesystem: "raw", path: "/", principalType: "group", principal: "grp-data-engineers", permissions: "rwx", defaultAcl: true },
+        { filesystem: "raw", path: "/sales", principalType: "servicePrincipal", principal: "dbw-contoso-analytics (access connector)", permissions: "r-x", defaultAcl: false },
+        { filesystem: "curated", path: "/", principalType: "group", principal: "grp-data-analysts", permissions: "r-x", defaultAcl: true },
+        { filesystem: "curated", path: "/", principalType: "other", principal: "other", permissions: "---", defaultAcl: false },
+      ] },
+    { env: "prod", data: "lakehouse" }, "Active", 210);
+  add("res-dbw", "dbw-contoso-analytics", "Microsoft.Databricks/workspaces", "rg-data-prod", "westeurope", "Premium",
+    { pricingTier: "Premium", unityCatalog: true, metastore: "uc-metastore-westeurope", secureClusterConnectivity: true, vnetInjection: true, publicNetworkAccess: true, managedResourceGroup: "databricks-rg-dbw-contoso-analytics",
+      clusters: [
+        { name: "etl-shared", runtime: "15.4 LTS", nodeType: "Standard_DS3_v2", workers: 2, autoscaleMax: 6, autoterminateMin: 60, accessMode: "Shared", state: "Running" },
+        { name: "ml-gpu", runtime: "15.4 LTS ML", nodeType: "Standard_NC4as_T4_v3", workers: 1, autoscaleMax: 0, autoterminateMin: 0, accessMode: "Single user", state: "Terminated" },
+      ],
+      jobs: [
+        { name: "bronze-to-silver", taskType: "DLT pipeline", compute: "Serverless", schedule: "0 0 2 * * ?", lastRun: "Succeeded" },
+        { name: "churn-training", taskType: "Notebook", compute: "ml-gpu", schedule: "0 0 4 ? * MON", lastRun: "Failed" },
+      ],
+      catalogs: [
+        { name: "main", schema: "sales", catalogType: "Managed", storageRoot: "abfss://unity-catalog@stcontosodatalake.dfs.core.windows.net/", owner: "grp-data-engineers", tables: 14 },
+        { name: "ml", schema: "churn", catalogType: "Managed", storageRoot: "abfss://unity-catalog@stcontosodatalake.dfs.core.windows.net/ml", owner: "grp-ml-engineers", tables: 3 },
+      ],
+      secretScopes: [{ name: "kv-prod", backend: "Azure Key Vault", keyVault: "kv-contoso-prod" }],
+      bundles: [
+        { name: "sales-etl", target: "dev", mode: "development", gitRef: "feature/scd2", resources: 3, lastDeploy: "Succeeded" },
+        { name: "sales-etl", target: "prod", mode: "production", gitRef: "main", resources: 3, lastDeploy: "Succeeded" },
+      ],
+      experiments: [{ name: "/Shared/churn-model", runs: 46, bestMetric: "val_auc=0.912" }],
+      registeredModels: [
+        { name: "ml.churn.churn_model", version: 3, alias: "champion", flavor: "xgboost" },
+        { name: "ml.churn.churn_model", version: 4, alias: "challenger", flavor: "xgboost" },
+      ],
+      servingEndpoints: [{ name: "churn-endpoint", model: "ml.churn.churn_model", version: 3, workloadSize: "Small", scaleToZero: true, trafficPct: 100, state: "Ready" }] },
+    { env: "prod", data: "lakehouse", team: "data" }, "Active", 200);
+
+  // --- Configuración e identidades ---
+  add("res-appcs", "appcs-contoso", "Microsoft.AppConfiguration/configurationStores", "rg-web-prod", "westeurope", "Standard",
+    { skuName: "Standard", localAuth: true, publicNetworkAccess: true, softDeleteDays: 7, purgeProtection: true,
+      keyValues: [
+        { name: "Orders:Api:BaseUrl", label: "prod", value: "https://apim-contoso.azure-api.net/orders", contentType: "text/plain", locked: false },
+        { name: "Orders:Api:BaseUrl", label: "dev", value: "https://func-contoso-orders.azurewebsites.net/api", contentType: "text/plain", locked: false },
+        { name: "Orders:Db:Password", label: "prod", value: "https://kv-contoso-prod.vault.azure.net/secrets/sql-admin-password", contentType: "application/vnd.microsoft.appconfig.keyvaultref+json;charset=utf-8", locked: true },
+        { name: "Payments:ApiKey", label: "prod", value: "sk_live_demo_123", contentType: "text/plain", locked: false },
+        { name: "Logging", label: "", value: "{\"LogLevel\":{\"Default\":\"Warning\"}}", contentType: "application/json", locked: false },
+      ],
+      featureFlags: [
+        { name: "NewCheckout", label: "prod", enabled: true, filter: "Microsoft.Percentage", filterValue: "20" },
+        { name: "BetaRecommendations", label: "prod", enabled: true, filter: "Microsoft.Targeting", filterValue: "grp-beta-testers" },
+      ],
+      replicas: [] },
+    { env: "prod" }, "Active", 120);
+  add("res-appreg-gh", "sp-github-deploy", "Microsoft.Graph/applications", "rg-web-prod", "global", "—",
+    { signInAudience: "AzureADMyOrg", appIdUri: "", servicePrincipal: true, assignmentRequired: false,
+      clientSecrets: [{ name: "legacy-pipeline", expires: new Date(Date.now() + 12 * 86400000).toISOString().slice(0, 10), hint: "Xq~" }],
+      certificates: [],
+      federatedCredentials: [
+        { name: "gh-main", scenario: "GitHub Actions", issuer: "https://token.actions.githubusercontent.com", subject: "repo:contoso/web:ref:refs/heads/main", audience: "api://AzureADTokenExchange" },
+        { name: "gh-env-prod", scenario: "GitHub Actions", issuer: "https://token.actions.githubusercontent.com", subject: "repo:contoso/web:environment:prod", audience: "api://AzureADTokenExchange" },
+      ],
+      apiPermissions: [{ api: "Microsoft Graph", name: "User.Read", permType: "Delegated", adminConsent: true }],
+      redirectUris: [],
+      roleAssignments: [
+        { name: "Contributor", scope: "/subscriptions/b5d4c8e1-7a2f-4c9b-9d1e-3a6f8c2b4d10/resourceGroups/rg-web-prod" },
+        { name: "AcrPush", scope: "/subscriptions/c7e1a2b3-4d5f-4a6b-8c9d-0e1f2a3b4c5d/resourceGroups/rg-app-dev/providers/Microsoft.ContainerRegistry/registries/acrcontoso" },
+      ] },
+    { env: "prod", owner: "platform" }, "Active", 160);
+  add("res-grp-data", "grp-data-engineers", "Microsoft.Graph/groups", "rg-data-prod", "global", "—",
+    { groupType: "Security", membershipType: "Assigned", dynamicRule: "", roleAssignable: false,
+      members: [
+        { name: "marta@contoso.onmicrosoft.com", memberType: "User" },
+        { name: "diego@contoso.onmicrosoft.com", memberType: "User" },
+        { name: "dbw-contoso-analytics (access connector)", memberType: "Managed identity" },
+      ],
+      roleAssignments: [{ name: "Storage Blob Data Contributor", scope: "/subscriptions/b5d4c8e1-7a2f-4c9b-9d1e-3a6f8c2b4d10/resourceGroups/rg-data-prod/providers/Microsoft.Storage/storageAccounts/stcontosodatalake" }] },
+    { env: "prod" }, "Active", 300);
+  mergeProps("res-id-deploy", {
+    federatedCredentials: [
+      { name: "aks-contoso-api", scenario: "Kubernetes (AKS workload identity)", issuer: aksIssuerUrl("westeurope", "aks-contoso-prod"), subject: "system:serviceaccount:contoso-api:api-sa", audience: "api://AzureADTokenExchange" },
+    ],
+    roleAssignments: [{ name: "Key Vault Secrets User", scope: "/subscriptions/b5d4c8e1-7a2f-4c9b-9d1e-3a6f8c2b4d10/resourceGroups/rg-web-prod/providers/Microsoft.KeyVault/vaults/kv-contoso-prod" }],
+  });
+
+  // --- AKS: complementos, GitOps, workload identity ---
+  const aks = readProps("res-aks-prod");
+  if (aks) {
+    mergeProps("res-aks-prod", {
+      upgradeChannel: "patch",
+      nodeOsUpgradeChannel: "NodeImage",
+      oidcIssuer: true,
+      workloadIdentity: true,
+      networkPolicy: "azure",
+      keyVaultSecretsProvider: true,
+      istioServiceMesh: false,
+      azurePolicy: false,
+      defenderForContainers: false,
+      managedPrometheus: true,
+      imageCleaner: false,
+      disableLocalAccounts: false,
+      extensions: [{ name: "microsoft.flux", version: "1.14.1", state: "Succeeded" }],
+      fluxConfigurations: [
+        { name: "cluster-config", namespace: "flux-system", scope: "cluster", repoUrl: "https://github.com/contoso/gitops", branch: "main", path: "./clusters/prod", syncIntervalMin: 10, compliance: "Compliant" },
+      ],
+      serviceAccounts: [
+        { namespace: "contoso-api", name: "api-sa", identity: "id-contoso-deploy", clientId: fakeGuid("mi:id-contoso-deploy") },
+        { namespace: "contoso-api", name: "worker-sa", identity: "id-contoso-deploy", clientId: fakeGuid("mi:id-contoso-deploy") },
+      ],
+    });
+  }
+
+  // --- Durable Functions ---
+  const func = readProps("res-func-orders");
+  if (func) {
+    mergeProps("res-func-orders", {
+      durableBackend: "Azure Storage",
+      taskHub: "OrdersHub",
+      functions: [
+        ...(func.functions || []).map((f) => (f.name === "NightlyCleanup" ? { ...f, source: "0 0 3 * * *" } : f)),
+        { name: "OrderSaga", trigger: "Durable orchestration", source: "", authLevel: "function", enabled: true },
+        { name: "ReserveStock", trigger: "Durable activity", source: "", authLevel: "function", enabled: true },
+        { name: "ChargePayment", trigger: "Durable activity", source: "", authLevel: "function", enabled: true },
+        { name: "StartOrderSaga", trigger: "Durable client (HTTP starter)", source: "", authLevel: "function", enabled: true },
+        { name: "TelemetryIngest", trigger: "Event Hub", source: "evh-contoso-telemetry/telemetry", authLevel: "function", enabled: true },
+      ],
+      orchestrations: [
+        { name: "a3f1c9e0b2", orchestrator: "OrderSaga", pattern: "Function chaining", status: "Completed", output: "{\"orderId\":1042,\"status\":\"Paid\"}" },
+        { name: "7bd04e11aa", orchestrator: "OrderSaga", pattern: "Function chaining", status: "Failed", output: "ChargePayment: PaymentDeclined (compensated)" },
+        { name: "c90e3f7d21", orchestrator: "OrderSaga", pattern: "Function chaining", status: "Running", output: "" },
+      ],
+    });
+  }
+
+  // --- Event Hubs (Kafka, consumer groups, Capture) ---
+  add("res-evh", "evh-contoso-telemetry", "Microsoft.EventHub/namespaces", "rg-data-prod", "westeurope", "Standard",
+    { skuName: "Standard", throughputUnits: 2, autoInflate: true, kafka: true, zoneRedundant: true, localAuth: true, minTls: "1.2",
+      hubs: [
+        { name: "telemetry", partitions: 8, retentionHours: 72, capture: true, captureDestination: "stcontosodatalake/capture", cleanupPolicy: "Delete" },
+        { name: "orders-cdc", partitions: 4, retentionHours: 168, capture: false, captureDestination: "", cleanupPolicy: "Compact" },
+      ],
+      consumerGroups: [
+        { hub: "telemetry", name: "$Default", userMetadata: "" },
+        { hub: "telemetry", name: "func-ingest", userMetadata: "Azure Functions" },
+        { hub: "telemetry", name: "databricks-stream", userMetadata: "Structured Streaming" },
+        { hub: "orders-cdc", name: "$Default", userMetadata: "" },
+      ] },
+    { env: "prod", data: "streaming" }, "Active", 180);
+
+  // --- Observabilidad ---
+  mergeProps("res-appi", {
+    ingestionMode: "Workspace-based",
+    samplingPct: 50,
+    localAuth: true,
+    availabilityTests: [
+      { name: "web-home", kind: "Standard", url: "https://app-contoso-web.azurewebsites.net/", frequencySec: "300", locations: 5, expectedStatus: 200, sslCheck: true, lastResult: "Passed" },
+      { name: "api-health", kind: "Standard", url: "https://app-contoso-web.azurewebsites.net/health", frequencySec: "300", locations: 5, expectedStatus: 200, sslCheck: true, lastResult: "Failed" },
+    ],
+  });
+  mergeProps("res-log", {
+    tables: [
+      { name: "ContainerLogV2", plan: "Basic", retentionDays: 30, totalRetentionDays: 90 },
+      { name: "AppRequests", plan: "Analytics", retentionDays: 90, totalRetentionDays: 365 },
+      { name: "AuditTrail_CL", plan: "Auxiliary", retentionDays: 30, totalRetentionDays: 2555 },
+    ],
+  });
+  add("res-ag", "ag-oncall", "Microsoft.Insights/actionGroups", "rg-web-prod", "global", "—",
+    { shortName: "oncall", enabled: true,
+      receivers: [
+        { name: "platform-team", receiverType: "Email", target: "platform@contoso.com", commonAlertSchema: true },
+        { name: "teams-webhook", receiverType: "Webhook", target: "https://contoso.webhook.office.com/alerts", commonAlertSchema: true },
+        { name: "itsm", receiverType: "ITSM", target: "ServiceNow - contoso", commonAlertSchema: true },
+      ] },
+    { env: "prod" }, "Active", 400);
+  add("res-dcr", "dcr-linux-syslog", "Microsoft.Insights/dataCollectionRules", "rg-data-prod", "westeurope", "—",
+    { platform: "Linux", destination: "log-contoso", transformKql: "source | where SeverityLevel != 'debug'",
+      dataSources: [
+        { name: "syslog-auth", sourceType: "Syslog", stream: "Microsoft-Syslog", samplingSec: 60, filter: "auth,authpriv: Warning" },
+        { name: "perf-basic", sourceType: "Performance counters", stream: "Microsoft-Perf", samplingSec: 60, filter: "\\Processor(*)\\% Processor Time" },
+      ],
+      associations: [{ name: "vm-linux-01" }] },
+    { env: "prod" }, "Active", 150);
+  add("res-amw", "amw-contoso-prod", "Microsoft.Monitor/accounts", "rg-web-prod", "westeurope", "—",
+    { samplesPerMonthM: 800, publicNetworkAccess: true,
+      linkedClusters: [{ name: "aks-contoso-prod", scrape: "Default targets" }],
+      ruleGroups: [
+        { name: "KubePodCrashLooping", ruleType: "Alert", expression: "max_over_time(kube_pod_container_status_waiting_reason{reason=\"CrashLoopBackOff\"}[5m]) >= 1", forMin: 15, severity: "Sev2", actionGroup: "ag-oncall" },
+        { name: "namespace:cpu:rate5m", ruleType: "Recording", expression: "sum(rate(container_cpu_usage_seconds_total[5m])) by (namespace)", forMin: 0, severity: "Sev4", actionGroup: "" },
+      ] },
+    { env: "prod" }, "Active", 140);
+  add("res-amg", "amg-contoso", "Microsoft.Dashboard/grafana", "rg-web-prod", "westeurope", "Standard",
+    { skuName: "Standard", majorVersion: "11", zoneRedundancy: false, apiKeys: false, publicNetworkAccess: true,
+      dataSources: [
+        { name: "Azure Monitor", dsType: "Azure Monitor", target: "Managed identity" },
+        { name: "Managed Prometheus", dsType: "Azure Managed Prometheus", target: "amw-contoso-prod" },
+      ],
+      dashboards: [
+        { name: "Kubernetes / Compute Resources / Namespace (Pods)", folder: "Managed Prometheus", source: "Azure Monitor (built-in)" },
+        { name: "Orders SLO", folder: "Contoso", source: "Provisioned (GitOps)" },
+      ] },
+    { env: "prod" }, "Active", 130);
+
+  // --- SQL: DR (grupo de conmutación) y retención de copias ---
+  add("res-sql-dr", "sql-contoso-dr", "Microsoft.Sql/servers", "rg-data-prod", "northeurope", "General Purpose",
+    { adminLogin: "sqladmin", database: "contosodb", edition: "General Purpose", entraAdmin: "grp-sql-admins", entraOnlyAuth: false, minTls: "1.2", publicNetworkAccess: false, auditing: true, defenderForSql: true,
+      databases: [{ name: "contosodb", tier: "General Purpose", maxSizeGb: 250, geoReplica: false, tde: true }],
+      firewallRules: [] },
+    { env: "prod", role: "dr" }, "Active", 330);
+  mergeProps("res-sql-prod", {
+    entraAdmin: "grp-sql-admins",
+    entraOnlyAuth: false,
+    minTls: "1.2",
+    publicNetworkAccess: true,
+    auditing: true,
+    defenderForSql: false,
+    failoverGroups: [{ name: "fog-contoso", partnerServer: "sql-contoso-dr", policy: "Automatic", graceHours: 1, databases: "contosodb", role: "Primary" }],
+    backupRetention: [
+      { name: "contosodb", pitrDays: 14, diffHours: "12", ltrWeekly: "P4W", ltrMonthly: "P12M", ltrYearly: "P5Y", redundancy: "Geo" },
+      { name: "reportingdb", pitrDays: 7, diffHours: "24", ltrWeekly: "None", ltrMonthly: "None", ltrYearly: "None", redundancy: "Local" },
+    ],
+  });
+
+  // --- Copias: Backup for AKS + Site Recovery ---
+  add("res-bvault", "bvault-contoso-prod", "Microsoft.DataProtection/backupVaults", "rg-data-prod", "westeurope", "—",
+    { redundancy: "GeoRedundant", softDelete: true, crossRegionRestore: true, immutability: "Unlocked",
+      backupInstances: [{ name: "stcontosodatalake", datasourceType: "Azure Blobs (operational)", policy: "blobs-30d", status: "Protection configured" }],
+      policies: [
+        { name: "blobs-30d", datasourceType: "Azure Blobs (operational)", everyHours: "24", retentionDays: 30, tier: "Operational" },
+        { name: "aks-daily", datasourceType: "Azure Kubernetes Service", everyHours: "24", retentionDays: 14, tier: "Operational" },
+      ] },
+    { env: "prod" }, "Active", 90);
+  const rsv = readProps("res-rsv");
+  if (rsv) {
+    mergeProps("res-rsv", {
+      replicatedItems: [{ name: "vm-win-01", sourceRegion: "westeurope", targetRegion: "northeurope", rpoMinutes: 4, health: "Healthy", failoverState: "Protected", lastTestFailover: "Not done" }],
+    });
+  }
+
+  // --- DevOps: Azure DevOps → GitHub Enterprise ---
+  add("res-ado", "contoso-devops", "Microsoft.VisualStudio/account", "rg-app-dev", "westeurope", "—",
+    { hostedParallelJobs: 3, selfHostedParallelJobs: 2, basicUsers: 18, entraConnected: true, githubEnterpriseOrg: "contoso-enterprise",
+      projects: [
+        { name: "Contoso.Web", process: "Agile", visibility: "Private", versionControl: "Git" },
+        { name: "Legacy.ERP", process: "CMMI", visibility: "Private", versionControl: "TFVC" },
+      ],
+      repos: [
+        { project: "Contoso.Web", name: "web", defaultBranch: "main", branchPolicy: true },
+        { project: "Contoso.Web", name: "infra-terraform", defaultBranch: "main", branchPolicy: true },
+      ],
+      pipelines: [
+        { project: "Contoso.Web", name: "web-ci", kind: "YAML", yamlPath: "azure-pipelines.yml", agentPool: "Azure Pipelines", lastRun: "Succeeded" },
+        { project: "Contoso.Web", name: "infra-plan-apply", kind: "YAML", yamlPath: "pipelines/terraform.yml", agentPool: "mdp-linux", lastRun: "Partially succeeded" },
+        { project: "Legacy.ERP", name: "erp-release", kind: "Classic release", yamlPath: "", agentPool: "onprem-windows", lastRun: "Failed" },
+      ],
+      serviceConnections: [
+        { project: "Contoso.Web", name: "sc-azure-prod", connType: "Azure Resource Manager", authScheme: "Workload identity federation", scope: "/subscriptions/b5d4c8e1-7a2f-4c9b-9d1e-3a6f8c2b4d10" },
+        { project: "Contoso.Web", name: "sc-azure-dev-legacy", connType: "Azure Resource Manager", authScheme: "Service principal (secret)", scope: "/subscriptions/c7e1a2b3-4d5f-4a6b-8c9d-0e1f2a3b4c5d" },
+        { project: "Contoso.Web", name: "sc-acr", connType: "Docker Registry", authScheme: "Managed identity", scope: "acrcontoso.azurecr.io" },
+      ],
+      agentPools: [
+        { name: "Azure Pipelines", poolType: "Microsoft-hosted", agents: 3 },
+        { name: "mdp-linux", poolType: "Managed DevOps Pool", agents: 4 },
+        { name: "onprem-windows", poolType: "Self-hosted", agents: 2 },
+      ],
+      variableGroups: [{ project: "Contoso.Web", name: "prod-secrets", keyVault: "kv-contoso-prod", variables: 6 }],
+      githubMigrations: [
+        { project: "Contoso.Web", name: "web", targetOrg: "contoso-enterprise", tool: "GEI (gh ado2gh)", status: "Succeeded" },
+        { project: "Contoso.Web", name: "infra-terraform", targetOrg: "contoso-enterprise", tool: "GEI (gh ado2gh)", status: "Pending" },
+      ] },
+    { env: "dev", owner: "platform" }, "Active", 900);
+
+  // --- Conectividad ---
+  add("res-natgw", "ng-contoso-hub", "Microsoft.Network/natGateways", "rg-web-prod", "westeurope", "Standard",
+    { idleTimeoutMin: 4, publicIps: 2, zone: "1", subnetAssociations: [{ name: "vnet-spoke-app/snet-app" }] },
+    { env: "prod" }, "Active", 200);
+  add("res-lng", "lng-onprem-madrid", "Microsoft.Network/localNetworkGateways", "rg-web-prod", "westeurope", "—",
+    { gatewayIp: "83.44.10.1", addressPrefixes: "192.168.0.0/16, 172.16.10.0/24", bgpAsn: 65010, bgpPeerIp: "192.168.255.1" },
+    { env: "prod" }, "Active", 420);
+
+  db.prepare("INSERT INTO az_settings (tenant_id, key, value) VALUES (?, 'seeded_v3', ?) ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value").run(t, now);
 }
 
 function hoursAgo(h) {

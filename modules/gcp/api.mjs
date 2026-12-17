@@ -150,7 +150,8 @@ function world(db, uid, defaultEmail, variant = 'demo') {
       const label = f.label; // {en, es}: se traduce en fmt()
       let v = data[f.id];
       if (!fieldVisible(f, data)) { if (f.type !== 'bool') data[f.id] = isEmpty(v) ? (f.type === 'list' || f.type === 'multi' ? [] : '') : v; continue; }
-      if (f.req && isEmpty(v)) throw new ApiError(400, 'required', label);
+      // reqUnless: obligatorio salvo que otro campo tenga valor (p. ej. contraseña root de una réplica de Cloud SQL)
+      if (f.req && isEmpty(v) && !(f.reqUnless && !isEmpty(data[f.reqUnless]))) throw new ApiError(400, 'required', label);
       if (isEmpty(v)) { data[f.id] = f.type === 'list' || f.type === 'multi' ? [] : f.type === 'kv' ? {} : ''; continue; }
       if (f.type === 'number') {
         if (Number.isNaN(v) || (f.min !== undefined && v < f.min) || (f.max !== undefined && v > f.max)) throw new ApiError(400, 'badNumber', label, f.min ?? '-∞', f.max ?? '∞');
@@ -178,6 +179,15 @@ function world(db, uid, defaultEmail, variant = 'demo') {
     return R.hex(20);
   }
 
+  // Contexto que reciben los ganchos del registro (analyze, statusFor, apply, spawn): leen otros recursos del proyecto.
+  function hookCtx(pid) {
+    return {
+      project: pid,
+      list: (type) => listResources(pid, type),
+      get: (type, name) => listResources(pid, type).find((x) => x.name === name) || null,
+    };
+  }
+
   function createResource(pid, typeKey, name, input, opts = {}) {
     const t = getType(typeKey);
     if (!t) throw new ApiError(400, 'unknownType', typeKey);
@@ -199,17 +209,22 @@ function world(db, uid, defaultEmail, variant = 'demo') {
       throw new ApiError(409, 'exists', t.singular, name);
     }
     if (t.auto) { const extra = t.auto({ ...data, __name: name }, { project: pid, projectNumber: project.number }) || {}; Object.assign(data, extra); }
+    // analyze: cálculo que necesita leer otros recursos (p. ej. pruebas de conectividad contra las reglas de firewall)
+    if (t.analyze) Object.assign(data, t.analyze({ ...data, __name: name }, hookCtx(pid)) || {});
     if (t.actions.some(a => a.inc)) for (const a of t.actions) if (a.inc) data[a.inc] = data[a.inc] ?? (a.inc === 'version' ? 1 : 0);
     const st = t.status;
     const ts = now();
-    const status = st ? (st.via ? st.via : st.initial) : null;
-    const pending = st && st.via ? st.initial : null;
+    // statusFor: estado final dinámico (p. ej. un rollout a un destino con aprobación queda PENDING_APPROVAL)
+    const dyn = st && t.statusFor ? t.statusFor({ ...data, __name: name }, hookCtx(pid)) : null;
+    const finalSt = dyn || (st ? st.initial : null);
+    const status = st ? (st.via ? st.via : finalSt) : null;
+    const pending = st && st.via ? finalSt : null;
     const until = pending ? Date.now() + (st.delay || 3500) : null;
     const info = db.prepare('INSERT INTO gcp_resources(user_id,project_id,type,name,scope,data,status,pending_status,pending_until,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(uid, pid, typeKey, name, scope, JSON.stringify(data), status, pending, until, actor(), ts, ts);
     log(pid, 'create', typeKey, name, { scope });
     const id = Number(info.lastInsertRowid);
-    if (t.spawnOnCreate) for (const s of t.spawnOnCreate({ ...data, __name: name })) {
+    if (t.spawnOnCreate) for (const s of t.spawnOnCreate({ ...data, __name: name }, hookCtx(pid))) {
       try { createResource(pid, s.type, s.name, s.data, { skipApiCheck: true }); } catch { /* ignorar duplicados */ }
     }
     return getResource(pid, id);
@@ -262,16 +277,22 @@ function world(db, uid, defaultEmail, variant = 'demo') {
     const a = t.actions.find(x => x.id === actionId);
     if (!a) throw new ApiError(400, 'badAction', actionId, r.status);
     if (a.from && !a.from.includes(r.status)) throw new ApiError(400, 'badAction', actionId, r.status || '-');
+    const ctx = hookCtx(pid);
     const data = { ...r.data, ...(a.set || {}) };
     if (a.inc) data[a.inc] = (Number(data[a.inc]) || 0) + 1;
+    // apply: cambios calculados (p. ej. subir a la siguiente versión de GKE); reanalyze: repetir el análisis del tipo
+    if (a.apply) Object.assign(data, a.apply({ ...data, __name: r.name }, ctx) || {});
+    if (a.reanalyze && t.analyze) Object.assign(data, t.analyze({ ...data, __name: r.name }, ctx) || {});
+    let to = a.to;
+    if (a.reanalyze && t.statusFor) to = t.statusFor({ ...data, __name: r.name }, ctx) || to;
     let status = r.status, pending = null, until = null;
-    if (a.to) {
-      if (a.via) { status = a.via; pending = a.to; until = Date.now() + (a.delay || 3000); } else status = a.to;
+    if (to) {
+      if (a.via) { status = a.via; pending = to; until = Date.now() + (a.delay || 3000); } else status = to;
     }
     db.prepare('UPDATE gcp_resources SET data=?, status=?, pending_status=?, pending_until=?, updated_at=? WHERE user_id=? AND id=?').run(JSON.stringify(data), status, pending, until, now(), uid, r.id);
     log(pid, actionId, r.type, r.name, {});
     let spawned = null;
-    if (a.spawn) { const s = a.spawn(r); spawned = createResource(pid, s.type, s.name, s.data, { skipApiCheck: true }); }
+    if (a.spawn) { const s = a.spawn({ ...r, data }, ctx); if (s) spawned = createResource(pid, s.type, s.name, s.data, { skipApiCheck: true }); }
     return { resource: getResource(pid, id), spawned };
   }
 
@@ -339,8 +360,9 @@ function world(db, uid, defaultEmail, variant = 'demo') {
       ENVS.forEach((e, i) => {
         const pid = `tienda-${e}`;
         createProject({ id: pid, name: `Tienda ${e}`, labels: { proyecto: 'tienda', entorno: e } });
-        for (const api of ['compute.googleapis.com', 'container.googleapis.com', 'artifactregistry.googleapis.com', 'cloudbuild.googleapis.com', 'secretmanager.googleapis.com', 'pubsub.googleapis.com'])
+        for (const api of ['compute.googleapis.com', 'container.googleapis.com', 'artifactregistry.googleapis.com', 'cloudbuild.googleapis.com', 'secretmanager.googleapis.com', 'pubsub.googleapis.com', 'gkebackup.googleapis.com', 'cloudkms.googleapis.com', 'networkmanagement.googleapis.com'])
           C(pid, 'apis.enabled', api, {});
+        if (e === 'prod') for (const api of ['clouddeploy.googleapis.com', 'backupdr.googleapis.com', 'certificatemanager.googleapis.com']) C(pid, 'apis.enabled', api, {});
         // Red
         const net = `vpc-tienda-${e}`;
         C(pid, 'vpc.networks', net, { subnet_mode: 'custom', routing_mode: 'REGIONAL', mtu: '1460', description: `Red de la plataforma Tienda (${e})` });
@@ -351,6 +373,18 @@ function world(db, uid, defaultEmail, variant = 'demo') {
         // Clúster GKE y lo que corre dentro (lo mismo que ve kubectl en el terminal)
         const cl = `gke-${e}`;
         C(pid, 'gke.clusters', cl, { mode: 'Standard', location: 'europe-west1', release_channel: 'regular', version: '1.29.6-gke.1038000', num_nodes: 3, machine_type: 'e2-standard-4', network: net, private_cluster: e === 'prod', workload_identity: true, labels: { proyecto: 'tienda', entorno: e } });
+        // Grupo de nodos que respalda al clúster (el terminal sincroniza el total de nodos en el propio clúster)
+        C(pid, 'gke.nodepools', 'default-pool', { cluster: cl, machine_type: 'e2-standard-4', num_nodes: 3, node_version: '1.29.6-gke.1038000', autoscaling: e === 'prod', min_nodes: 3, max_nodes: 6, upgrade_strategy: 'SURGE', max_surge: 1 });
+        C(pid, 'gke.storageclasses', 'standard-rwo', { cluster: cl, provisioner: 'pd.csi.storage.gke.io', disk_type: 'pd-balanced', reclaim_policy: 'Delete', default_class: true });
+        C(pid, 'gke.pvcs', 'data-mongodb-0', { cluster: cl, namespace: 'data', storage_class: 'standard-rwo', access_mode: 'ReadWriteOnce', size_gi: e === 'prod' ? 50 : 20, used_by: 'StatefulSet/mongodb' });
+        C(pid, 'gke.pvcs', 'data-rabbitmq-0', { cluster: cl, namespace: 'data', storage_class: 'standard-rwo', access_mode: 'ReadWriteOnce', size_gi: 10, used_by: 'StatefulSet/rabbitmq' });
+        C(pid, 'gke.netpolicies', 'data-allow-microservices', { cluster: cl, namespace: 'data', pod_selector: '', policy_types: ['Ingress'], ingress_from: ['namespaceSelector: kubernetes.io/metadata.name=microservices'], ports: ['TCP:27017', 'TCP:5672'] });
+        C(pid, 'gke.podmonitorings', 'go-services', { cluster: cl, namespace: 'microservices', kind: 'PodMonitoring', selector: 'tier=backend', port: 'metrics', path: '/metrics', interval: '30s' });
+        C(pid, 'kms.keyrings', `kr-tienda-${e}`, { location: 'europe-west1' });
+        C(pid, 'kms.keys', `cmek-tienda-${e}`, { keyring: `kr-tienda-${e}`, location: 'europe-west1', protection_level: e === 'prod' ? 'HSM' : 'SOFTWARE', purpose: 'ENCRYPT_DECRYPT', algorithm: 'GOOGLE_SYMMETRIC_ENCRYPTION', rotation_period: '90 days' });
+        C(pid, 'gkebackup.plans', `bp-${cl}-diario`, { cluster: cl, region: 'europe-west1', scope: 'Selected namespaces', namespaces: ['microservices', 'data'], include_volume_data: true, include_secrets: true, cron_schedule: '0 3 * * *', retain_days: e === 'prod' ? 30 : 7 });
+        if (e === 'prod') C(pid, 'gkebackup.backups', 'nightly-latest', { backup_plan: `bp-${cl}-diario`, manual: false });
+        C(pid, 'compute.resourcepolicies', `snap-diario-${e}`, { region: 'europe-west1', policy_type: 'Snapshot schedule', frequency: 'daily', start_time: '02:00', max_retention_days: e === 'prod' ? 14 : 7 });
         const wl = (name, ns, kind, image, replicas) => C(pid, 'gke.workloads', name, { cluster: cl, namespace: ns, kind, image, replicas, env: {}, manifest: '# Sincronizado con el terminal de Comandos (kubectl)' });
         wl('go-orders', 'microservices', 'Deployment', 'registry.tienda.io/go-orders:2.3.1', e === 'prod' ? 3 : 2);
         wl('go-payments', 'microservices', 'Deployment', 'registry.tienda.io/go-payments:2.3.5', e === 'prod' ? 3 : 2);
@@ -387,6 +421,20 @@ function world(db, uid, defaultEmail, variant = 'demo') {
           C(pid, 'monitoring.slos', 'orders-disponibilidad', { service: 'go-orders', sli: 'Availability', goal: 99.9, period: 'Rolling 28 days' });
           C(pid, 'cloudbuild.triggers', 'go-orders-release', { region: 'global', description: 'Release por tag: build, test, push a Artifact Registry', event: 'Push new tag', repository: 'github.com/tienda/go-orders', branch: '^v.*$', config_path: '/cloudbuild.yaml', service_account: `github-deployer@${pid}.iam.gserviceaccount.com` });
           C(pid, 'logging.sinks', 'auditoria-a-storage', { description: 'Logs de auditoría a largo plazo', destination_type: 'Cloud Storage bucket', destination: `storage.googleapis.com/tienda-${e}-backups`, filter: 'logName:"cloudaudit.googleapis.com"' });
+          // Entrega continua: release -> dev -> pre -> prod (prod con aprobación)
+          C(pid, 'clouddeploy.pipelines', 'tienda-go', { region: 'europe-west1', stages: ['dev', 'pre', 'prod'], strategy: 'Canary 25% / 50% / 100%', description: 'Microservicios Go de Tienda (skaffold + kustomize)' });
+          for (const t of ENVS) C(pid, 'clouddeploy.targets', t, { region: 'europe-west1', runtime: 'GKE', gke_cluster: `projects/tienda-${t}/locations/europe-west1/clusters/gke-${t}`, require_approval: t === 'prod', execution_sa: `github-deployer@${pid}.iam.gserviceaccount.com` });
+          C(pid, 'clouddeploy.releases', 'rel-2-3-5', { pipeline: 'tienda-go', region: 'europe-west1', images: { 'go-orders': 'europe-west1-docker.pkg.dev/tienda-prod/tienda/go-orders:2.3.1', 'go-payments': 'europe-west1-docker.pkg.dev/tienda-prod/tienda/go-payments:2.3.5' } });
+          // Conectividad híbrida con la oficina / CPD (HA VPN con 2 túneles y BGP)
+          C(pid, 'hybrid.routers', 'cr-tienda-prod', { network: net, region: 'europe-west1', asn: 64514, advertise_mode: 'CUSTOM', advertised_groups: ['ALL_SUBNETS'], advertised_ranges: ['199.36.153.4/30'] });
+          C(pid, 'netservices.vpn', 'havpn-tienda-prod', { vpn_type: 'High-availability (HA) VPN', network: net, region: 'europe-west1' });
+          C(pid, 'hybrid.peergateways', 'cpd-madrid', { redundancy: 'TWO_IPS_REDUNDANCY', interfaces: ['0=203.0.113.10', '1=203.0.113.11'], description: 'Firewalls del CPD de Madrid' });
+          for (const i of [0, 1]) {
+            C(pid, 'hybrid.vpntunnels', `tunnel-cpd-${i}`, { vpn_gateway: 'havpn-tienda-prod', interface: String(i), peer_external_gateway: 'cpd-madrid', peer_external_gateway_interface: String(i), router: 'cr-tienda-prod', region: 'europe-west1', ike_version: '2', shared_secret: '(oculto)' });
+            C(pid, 'hybrid.bgppeers', `bgp-cpd-${i}`, { router: 'cr-tienda-prod', interface: `if-tunnel-${i}`, linked_to: `tunnel-cpd-${i}`, ip_address: `169.254.${i}.1`, peer_ip: `169.254.${i}.2`, peer_asn: 65010 });
+          }
+          C(pid, 'netservices.dnszones', 'cpd-interno', { dns_name: 'cpd.tienda.local.', visibility: 'private', private_kind: 'Forwarding', private_network: net, forwarding_targets: ['192.168.10.53', '192.168.20.53'], description: 'Reenvío de DNS al CPD' });
+          C(pid, 'backupdr.drplans', 'dr-tienda-prod', { strategy: 'Warm standby', primary_region: 'europe-west1', dr_region: 'europe-southwest1', rpo_minutes: 15, rto_minutes: 60, components: ['GKE (Backup for GKE)', 'Cloud Storage (dual/multi-region)', 'Compute Engine (Backup and DR / snapshot schedules)', 'Hybrid connectivity redundancy (2+ tunnels/attachments)'] });
         }
         C(pid, 'storage.buckets', `tienda-${e}-backups`, { location_type: 'Region', location: 'EUROPE-WEST1', storage_class: e === 'prod' ? 'NEARLINE' : 'STANDARD', versioning: true, retention_days: e === 'prod' ? 30 : 0, labels: { entorno: e, datos: 'backups' } });
         C(pid, 'storage.objects', `mongodb/tienda-${e}-latest.archive.gz`, { bucket: `tienda-${e}-backups`, content_type: 'application/json', size_kb: 48213, content: 'mongodump --archive --gzip (CronJob mongodb-backup)' });
@@ -438,10 +486,10 @@ export async function handleGcpApi(db, req, res, url, user, body, opts = {}) {
   try {
     W.seed();
     if (parts[0] === 'meta' && m === 'GET') {
-      return send(200, { settings: { lang: W.getSetting('lang', 'es'), user_email: W.actor(), current_project: W.getSetting('current_project'), pinned: W.getSetting('pinned', []), recent: W.getSetting('recent', []), dark: W.getSetting('dark', true) }, projects: W.listProjects() });
+      return send(200, { settings: { lang: W.getSetting('lang', 'es'), user_email: W.actor(), current_project: W.getSetting('current_project'), pinned: W.getSetting('pinned', []), recent: W.getSetting('recent', []), dark: W.getSetting('dark', true), dismissed_recs: W.getSetting('dismissed_recs', []), calc: W.getSetting('calc', null) }, projects: W.listProjects() });
     }
     if (parts[0] === 'settings' && m === 'PUT') {
-      for (const [k, v] of Object.entries(body)) if (['lang', 'user_email', 'current_project', 'pinned', 'recent', 'dark'].includes(k)) W.setSetting(k, v);
+      for (const [k, v] of Object.entries(body)) if (['lang', 'user_email', 'current_project', 'pinned', 'recent', 'dark', 'dismissed_recs', 'calc'].includes(k)) W.setSetting(k, v);
       return send(200, { ok: true });
     }
     if (parts[0] === 'reset' && m === 'POST') {

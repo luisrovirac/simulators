@@ -16,6 +16,7 @@
       desc: 'Todas las palabras del glosario en óvalos de colores según el tema. Pasa el ratón por una para ver su definición.' },
     azure: { title: 'Azure', icon: 'azure', src: '/azure', azWorld: 'base', desc: 'Portal de Azure: suscripciones, grupos de recursos, recursos, RBAC, políticas, monitorización y costos.' },
     gcp: { title: 'Google Cloud', icon: 'gcp', src: '/gcp/', desc: 'Consola de Google Cloud: proyectos, 35 productos con CRUD completo y Cloud Shell.' },
+    aws: { title: 'AWS', icon: 'aws', src: '/aws/', desc: 'Consola de AWS: cuentas, 20 regiones, EKS (Apigee Hybrid en 8 regiones), VPC, IAM/IRSA, Route 53, CloudWatch, costes y CloudShell con AWS CLI.' },
     terminal: { title: 'Comandos', icon: 'terminal', src: '/terminal', desc: 'Terminal DevOps/SRE: AKS/GKE, Kustomize, CI/CD, bases de datos e incidentes de producción.' },
     tests: { title: 'Tests', icon: 'tests', src: '/tests/', desc: 'Cinco tipos de test de entrevista con corrección, revisión y repaso de falladas.' },
     'azure-tienda': { title: 'Azure desplegado', icon: 'azure', cls: 'azure deployed', src: '/azure', azWorld: 'tienda', sync: true,
@@ -25,7 +26,7 @@
     multicloud: { title: 'Multicloud + comandos', icon: 'multicloud', azWorld: 'tienda',
       desc: 'Terminal junto a Azure y Google Cloud desplegados: az, gcloud y kubectl actúan sobre lo que ya existe y los portales reflejan los cambios.' },
   };
-  var FEED_TAG = { azure: 'Azure', gcp: 'Google Cloud', terminal: 'Comandos', tests: 'Tests', tienda: 'Desplegado' };
+  var FEED_TAG = { azure: 'Azure', gcp: 'Google Cloud', aws: 'AWS', terminal: 'Comandos', tests: 'Tests', tienda: 'Desplegado' };
   var state = { user: null, current: null, summary: null, filter: '', azWorld: 'base', prefs: { theme: 'dark', themeSync: true } };
 
   function api(method, url, body) {
@@ -162,6 +163,10 @@
     html += card('gcp', g.used
       ? '<div class="stats">' + stat(g.projects, 'proyectos') + stat(g.resources, 'recursos') + stat(g.operations, 'operaciones tuyas') + '</div>'
       : '<p class="empty">Aún no has entrado. Al abrirlo se crean tus proyectos de ejemplo.</p>');
+    var w = s.aws || {};
+    html += card('aws', w.used
+      ? '<div class="stats">' + stat(w.resources, 'recursos') + stat(w.clusters, 'clústeres EKS') + stat(w.operations, 'operaciones tuyas') + '</div>'
+      : '<p class="empty">Aún no has entrado. Al abrirlo se crea tu cuenta de AWS de ejemplo (Apigee Hybrid sobre EKS en 8 regiones).</p>');
     var t = s.terminal || {};
     html += card('terminal', t.used
       ? '<div class="stats">' + stat(t.commands, 'comandos') + stat(t.incidents, 'incidentes resueltos') + stat(t.tasks, 'tareas hechas') + '</div>'

@@ -55,6 +55,8 @@ def _hostname(sess):
         return "sre-workstation"
     if h["type"] == "node":
         return h["node"]
+    if h["type"] == "server":
+        return h["name"]
     return h["pod"]
 
 
@@ -78,7 +80,10 @@ def _host_ip(sess):
 
 @command("uname", help="Info del sistema", usage="uname [-a|-r|-m]")
 def uname(sess, args, stdin):
-    kern = "5.15.0-1061-azure" if sess.host["type"] == "node" and sess.host["cluster"].startswith("aks") else \
+    if sess.host["type"] == "server":
+        from .rhel import uname_server
+        return uname_server(sess, args)
+    kern ="5.15.0-1061-azure" if sess.host["type"] == "node" and sess.host["cluster"].startswith("aks") else \
         "6.1.75+" if sess.host["type"] == "node" else "6.5.0-41-generic"
     if "-a" in args:
         return f"Linux {_hostname(sess)} {kern} #70-Ubuntu SMP x86_64 x86_64 x86_64 GNU/Linux"
@@ -96,6 +101,9 @@ def hostnamectl(sess, args, stdin):
     if args and args[0] == "set-hostname":
         need_root(sess, "Could not set static hostname: Access denied")
         return ""
+    if sess.host["type"] == "server":
+        from .rhel import hostnamectl_server
+        return hostnamectl_server(sess)
     return join([f" Static hostname: {_hostname(sess)}", "       Icon name: computer-vm", "         Chassis: vm",
                  "  Virtualization: microsoft" if sess.host["type"] != "pod" else "  Virtualization: container",
                  "Operating System: Ubuntu 22.04.4 LTS", f"          Kernel: Linux {uname(sess, ['-r'], '')}", "    Architecture: x86-64"])
@@ -156,8 +164,8 @@ def exit_(sess, args, stdin):
     if hs:
         h = hs.pop()
         sess.save()
-        if h["type"] == "node":
-            return f"logout\nConnection to {h['node']} closed."
+        if h["type"] in ("node", "server"):
+            return f"logout\nConnection to {h.get('node') or h.get('name')} closed."
         if h.get("rm"):
             sess.store.delete("Pod", h["pod"], h["ns"], h["cluster"])
             return f"Session ended, resume using 'kubectl attach {h['pod']}' command when the pod is running\npod \"{h['pod']}\" deleted"
@@ -215,6 +223,10 @@ def ssh(sess, args, stdin):
     user, _, target = dest.rpartition("@")
     ctx, node = find_node(sess, target)
     if not node:
+        from .rhel import lab_ssh  # servidores RHEL/OL/SLES/Debian del laboratorio
+        r = lab_ssh(sess, user, target, pos[1:])
+        if r is not None:
+            return r
         if target in ("bastion-prod", "bastion-pre", "10.10.0.5", "10.10.0.6"):
             raise Fail(f"ssh: connect to host {target} port 22: Connection timed out (el bastión está deprecado: usa 'kubectl debug node/<nodo>' o ssh directo al nodo)", 255)
         raise Fail(f"ssh: Could not resolve hostname {target}: Name or service not known", 255)
@@ -405,6 +417,9 @@ def _proc_table(sess):
                 procs.append((pid, "root", 0.0, 0.1, f"/usr/bin/containerd-shim-runc-v2 -namespace k8s.io -id {k8s.short_hash(p['_name'], 12)}"))
                 procs.append((pid + 1, "65532" if "go-" in p["_name"] else "root", round(cpu_m / 40, 1), round(mem / 160, 1), _main_cmd(p)))
                 pid += 37
+    elif h["type"] == "server":
+        from .rhel import server_procs
+        procs += server_procs(sess)
     else:
         p = sess.store.get("Pod", h["pod"], h["ns"], h["cluster"])
         procs = [(1, "root", 1.0, 2.0, _main_cmd(p) if p else "sleep infinity")]
@@ -450,6 +465,8 @@ def _host_load(sess):
         n = sess.store.get("Node", h["node"], "", h["cluster"])
         xs = n.get("x-sim", {})
         return xs.get("cpu_pct", 20), xs.get("mem_pct", 40), 16 * 1024, 4
+    if h["type"] == "server":
+        return 14, 52, 32 * 1024, 8
     if h["type"] == "pod":
         return 10, 20, 1024, 1
     return 7, 35, 32 * 1024, 8

@@ -25,6 +25,7 @@ import { useSession, canWriteArea } from "@/components/Session";
 import { apiFetch, copyText, downloadFile, errorText, useApi } from "@/lib/client";
 import { formatCurrency, formatDate, formatNumber, timeAgo } from "@/lib/format";
 import { getType, safeProps, skuFieldOf } from "@/lib/catalog";
+import { overviewOf } from "@/lib/catalog-v3";
 import { CollectionEditor, LocksPanel, PolicyStatusPanel, lbl } from "@/components/Governance";
 import { cidrRange, isInternetSource, portMatches, usableAzureIps } from "@/lib/network";
 import { ROLE_KEYS } from "@/lib/roles";
@@ -790,6 +791,24 @@ export default function ResourceDetailPage() {
                   </div>
                 </div>
               ) : null}
+
+              {(() => {
+                const extra = definition ? overviewOf(definition.key, item) : null;
+                if (!extra || !extra.length) return null;
+                return (
+                  <div className="card">
+                    <div className="card-header">
+                      <div className="card-title">
+                        <Icon name={definition.icon || "link"} size={16} />
+                        {t("svc.overviewExtra")}
+                      </div>
+                    </div>
+                    <div className="card-body">
+                      <InfoGrid items={extra.map((entry) => ({ label: lbl(entry.label, locale), value: entry.value, mono: entry.mono }))} />
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="stack">

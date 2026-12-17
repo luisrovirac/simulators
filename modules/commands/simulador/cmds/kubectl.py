@@ -1371,6 +1371,7 @@ def delete_obj(sess, cluster, kind, name, ns, o):
             raise Fail(f'Error from server (Forbidden): namespaces "{name}" is forbidden: this namespace may not be deleted')
         confirm_prod(sess, cluster, f"borrar el namespace {name} y TODO su contenido")
         sess.store.delete_ns(cluster, name)
+        sess.store.delete("Namespace", name, "", cluster)
     elif kind in k8s.WORKLOADS:
         confirm_prod(sess, cluster, f"borrar {kind}/{name}")
         for p in k8s.owned_pods(sess.store, cluster, ns, kind, name):
@@ -1899,7 +1900,7 @@ def k_drain(sess, args, stdin):
     pods = [p for p in sess.store.list("Pod", None, cluster) if p["spec"].get("nodeName") == n]
     if not o["ignore-daemonsets"]:
         prov = k8s.cluster_provider(cluster)
-        ds = [f"kube-system/{x}-{k8s.short_hash(n + x, 5)}" for x in (("kube-proxy", "azure-ip-masq-agent", "csi-azuredisk-node") if prov == "aks" else ("kube-proxy", "fluentbit-gke", "pdcsi-node"))]
+        ds = [f"kube-system/{x}-{k8s.short_hash(n + x, 5)}" for x in (("kube-proxy", "azure-ip-masq-agent", "csi-azuredisk-node") if prov == "aks" else ("aws-node", "kube-proxy", "ebs-csi-node") if prov == "eks" else ("kube-proxy", "fluentbit-gke", "pdcsi-node"))]
         raise Fail(f"node/{n} cordoned\nerror: unable to drain node \"{n}\" due to error: cannot delete DaemonSet-managed Pods (use --ignore-daemonsets to ignore): "
                    f"{', '.join(ds)}, continuing command...\nThere are pending nodes to be drained:\n {n}")
     standalone = [p for p in pods if p["x-sim"].get("workload_kind") == "Pod"]
@@ -2246,6 +2247,8 @@ def k_cluster_info(sess, args, stdin):
     pos, o, _ = kparse(args)
     cluster, _ = target(sess, o)
     srv = f"https://{cluster}-dns-{k8s.short_hash(cluster, 8)}.hcp.westeurope.azmk8s.io:443" if cluster.startswith("aks") else f"https://34.{len(cluster) * 7}.12.{len(cluster) * 9}"
+    if cluster.startswith("eks"):
+        srv = (sess.store.get("cloud.eks", cluster) or {}).get("endpoint", srv)
     if pos and pos[0] == "dump":
         return "(simulador) cluster-info dump es demasiado grande; usa get/describe/logs"
     return f"\033[32mKubernetes control plane\033[0m is running at {srv}\n\033[32mCoreDNS\033[0m is running at {srv}/api/v1/namespaces/kube-system/services/kube-dns:dns/proxy\n\n" \

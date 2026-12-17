@@ -39,6 +39,7 @@ _k("Job", True, "batch/v1", "jobs")
 _k("PersistentVolumeClaim", True, "v1", "persistentvolumeclaims", "pvc")
 _k("Endpoints", True, "v1", "endpoints", "ep")
 _k("ReplicaSet", True, "apps/v1", "replicasets", "rs")
+_k("ServiceAccount", True, "v1", "serviceaccounts", "sa")
 
 WORKLOADS = ("Deployment", "StatefulSet")
 ENV_ORDER = ["dev", "pre", "prod"]
@@ -52,7 +53,8 @@ def resolve_kind(s):
 
 
 def cluster_env(cluster):
-    return cluster.split("-", 1)[1] if "-" in cluster else "dev"
+    # aks-prod -> prod; eks-prod-use1 (runtime regional de EKS) -> prod
+    return cluster.split("-")[1] if "-" in cluster else "dev"
 
 
 def cluster_provider(cluster):
@@ -320,11 +322,34 @@ PUBLIC_IMAGES = {
     "mcr.microsoft.com/oss/kubernetes/coredns": ["v1.11.1"], "registry.k8s.io/coredns/coredns": ["v1.11.1"],
     "registry.k8s.io/metrics-server/metrics-server": ["v0.7.1"], "prom/mysqld-exporter": ["v0.15.1"],
     "oliver006/redis_exporter": ["v1.58.0"],
+    # EKS (imágenes de add-ons de AWS y de Apigee Hybrid)
+    "602401143452.dkr.ecr.eu-west-1.amazonaws.com/eks/coredns": ["v1.11.1-eksbuild.9", "v1.11.1-eksbuild.4", "v1.11.3-eksbuild.1",
+                                                              "v1.10.1-eksbuild.11", "v1.10.1-eksbuild.7"],
+    "public.ecr.aws/eks/aws-load-balancer-controller": ["v2.8.1"],
+    "public.ecr.aws/ebs-csi-driver/aws-ebs-csi-driver": ["v1.31.0"],
+    "registry.k8s.io/autoscaling/cluster-autoscaler": ["v1.29.3"],
+    "registry.k8s.io/external-dns/external-dns": ["v0.14.2"],
+    "quay.io/jetstack/cert-manager-controller": ["v1.14.5"],
+    "gcr.io/apigee-release/hybrid/apigee-operators": ["1.12.1"],
+    "gcr.io/apigee-release/hybrid/apigee-runtime": ["1.12.1", "1.12.0", "1.13.0"],
+    "gcr.io/apigee-release/hybrid/apigee-synchronizer": ["1.12.1", "1.13.0"],
+    "gcr.io/apigee-release/hybrid/apigee-udca": ["1.12.1", "1.13.0"],
+    "gcr.io/apigee-release/hybrid/apigee-mart-server": ["1.12.1", "1.13.0"],
+    "gcr.io/apigee-release/hybrid/apigee-watcher": ["1.12.1", "1.13.0"],
+    "gcr.io/apigee-release/hybrid/apigee-hybrid-cassandra": ["1.12.1", "1.13.0"],
+    "gcr.io/apigee-release/hybrid/apigee-asm-ingress": ["1.18.7-asm.4-distroless"],
 }
 
 
 def image_exists(store, image):
     repo, tag = split_image(image)
+    import re as _re
+    m = _re.match(r"^(\d{12})\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/(.+)$", repo)
+    if m:  # ECR: las imágenes de add-ons de EKS existen en todas las regiones; tienda/* es espejo de registry.tienda.io
+        if m.group(1) == "602401143452":
+            repo = "602401143452.dkr.ecr.eu-west-1.amazonaws.com/" + m.group(2)
+        elif m.group(2).startswith("tienda/"):
+            repo = "registry.tienda.io/" + m.group(2).split("/", 1)[1]
     if repo.startswith("registry.tienda.io/"):
         reg = store.get("registry.repo", repo)
         return bool(reg and tag in reg.get("tags", {}))
@@ -433,6 +458,10 @@ def boot_logs(xs, ctr):
         return ['{"t":{"$date":"%s"},"s":"I","c":"NETWORK","msg":"Waiting for connections","attr":{"port":27017}}' % ts]
     if lang == "grafana":
         return [f'logger=server t={ts} level=info msg="HTTP Server Listen" address=[::]:3000']
+    if lang == "apigee":
+        v = ctr.get("image", "").rsplit(":", 1)[-1]
+        return [f"{ts} INFO  {ctr.get('name')} {v} starting (Apigee hybrid)", f"{ts} INFO  connected to control plane apigee.googleapis.com (org tienda-apis)",
+                f"{ts} INFO  {ctr.get('name')} ready"]
     return [f"{ts} starting {ctr.get('name')}"]
 
 
@@ -449,6 +478,10 @@ def app_logs(xs, n):
             out.append(random.choice([f'time={ts} level=INFO msg="order processed" order_id={random.randint(10000, 99999)} duration_ms={random.randint(5, 40)}',
                                       f'time={ts} level=INFO msg="message consumed" queue=orders.created',
                                       f'time={ts} level=INFO msg="http request" method=GET path=/healthz status=200']))
+        elif lang == "apigee":
+            out.append(random.choice([f"{ts} INFO  MessageProcessor proxy=orders-v1 env=prod GET /v1/orders 200 {random.randint(8, 60)}ms",
+                                      f"{ts} INFO  MessageProcessor proxy=payments-v1 env=prod POST /v1/payments 201 {random.randint(20, 90)}ms",
+                                      f"{ts} INFO  synchronizer: contract download OK (revision {random.randint(300, 420)})"]))
         elif lang == "web":
             out.append(f'10.244.{random.randint(0, 3)}.{random.randint(2, 250)} - - [{ts}] "GET /assets/app.{random.randint(100, 999)}.js HTTP/1.1" 200 {random.randint(1000, 90000)}')
     return out
